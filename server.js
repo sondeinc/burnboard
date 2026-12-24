@@ -2009,7 +2009,9 @@ async function teamsApi(req, res, url) {
     if (!pilot && spokeDir && cmd.action === 'join' && typeof cmd.invitation === 'string') {
       try {
         await require('./scripts/hub').join(spokeDir, cmd.invitation.trim());
-      } catch {
+      } catch (error) {
+        if (require('./lib/hub/relay').dnsFailure(error))
+          return json(res, 503, {error:'DNS could not find the hub after retries. Check the hostname and try this invitation again in a minute.'});
         return json(res, 400, {error:'Check the invitation, connection, OpenSSL and empty spoke directory. Expired codes need a new invitation.'});
       }
       pilot = require('./lib/hub/spoke').start(spokeDir);

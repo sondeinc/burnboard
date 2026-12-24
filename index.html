@@ -760,9 +760,18 @@
         </div>
         <label id="cfManual" hidden>Public hostname<input name="hostname" placeholder="burnboard.example.com" required></label>
         <p id="cfPreview"></p>
-        <div><label for="cfSecret" id="cfTokenLabel">API token</label> <button data-tip="token"></button></div><input id="cfSecret" name="token" type="password" required autocomplete="off" spellcheck="false" maxlength="4096">
+        <section id="cfPolicies" aria-label="Cloudflare API token permissions">
+          <a id="cfDocs" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">Create a scoped API token ↗</a>
+          <ol>
+            <li><b>Entire Account</b> — Search for <code>cloudflared</code>. Select <b>Cloudflare One Connector: cloudflared → Edit</b>.</li>
+            <li><b>+ Add policy → Specified Domains</b> — Select <b id="cfZoneName">your domain</b>. Under DNS &amp; Zones, choose <b>DNS → Edit</b> and <b>Zone → Read</b>.</li>
+          </ol>
+          <details><summary>Check permissions on the review screen</summary>
+            <p>Check for <b>cloudflared Write</b>, <b>DNS Write</b> and <b>Zone Read</b>. DNS Read alone cannot create the record. Use a short expiration, then choose <b>Create token</b>.</p>
+          </details>
+        </section>
+        <div><label for="cfSecret" id="cfTokenLabel">API token</label> <button data-tip="token"></button></div><input id="cfSecret" name="token" type="password" required autocomplete="off" spellcheck="false" maxlength="4096" aria-describedby="cfHelp">
         <p id="cfHelp"></p>
-        <a id="cfDocs" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">Create a scoped API token ↗</a>
         <div class="ta-actions"><button class="ta-primary" id="cfPublish">Create tunnel and DNS</button></div>
       </form>
       <div id="cfHealth" hidden>
