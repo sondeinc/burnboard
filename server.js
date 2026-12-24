@@ -1998,6 +1998,7 @@ async function teamsApi(req, res, url) {
       (req.method !== 'GET' && req.headers.origin !== 'http://' + host))
     return json(res, 403, { error: 'Open Teams on the local dashboard.' });
   if (req.method === 'GET' && url.searchParams.has('list')) return json(res, 200, pilot.list());
+  if (req.method === 'GET' && url.searchParams.has('alerts')) return json(res, 200, pilot.alerts());
   if (req.method === 'POST') {
     if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
       return json(res, 415, { error: 'JSON required.' });
@@ -2016,7 +2017,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const pathn = url.pathname;
 
-  if (['/teams.js', '/teams.css', '/usage.js', '/usage.css', '/investigate.js', '/investigate.css', '/flight-recorder.js', '/flight-recorder.css', '/progress.js', '/spin-activity.js', '/spin-help.js'].includes(pathn)) {
+  if (['/teams.js', '/teams.css', '/compare.js', '/usage.js', '/usage.css', '/investigate.js', '/investigate.css', '/flight-recorder.js', '/flight-recorder.css', '/progress.js', '/spin-activity.js', '/spin-help.js'].includes(pathn)) {
     res.writeHead(200, { 'Content-Type': pathn.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
     return fs.createReadStream(path.join(__dirname, 'lib', 'ui', path.basename(pathn)))
       .on('error', () => res.destroy()).pipe(res);

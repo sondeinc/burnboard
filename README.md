@@ -3,6 +3,8 @@
 **A live and historical monitor for AI coding agent usage — [OpenAI Codex CLI](https://github.com/openai/codex)
 and [Claude Code](https://claude.com/claude-code), side by side.**
 
+[Release notes](docs/release-notes.md)
+
 <img width="1904" height="1370" alt="image" src="https://github.com/user-attachments/assets/b4dc30d5-39fd-44f6-a9dd-6b3ab57b1221" />
 
 
@@ -16,9 +18,8 @@ see one tool or one codebase in isolation, or everything together in a single co
 each session badged by which agent ran it. Repository choices are independent per tab, so changing
 History does not silently change an Economy comparison.
 
-- **Activity** — one live panel per active agent, refreshed every ~2s, with a
-  billed-token consumption chart, the current command history, per-command token deltas, and a
-  quota/usage bar (weekly rate-limit % + tokens today/this week).
+- **Live activity** — monitor local threads, alerts and remaining quota. Each live panel
+  refreshes about every two seconds and shows the current commands and token pace.
 - **Subagent lineage** — spawned-by chains up to the root prompt, including Codex's auto-approval
   `guardian` shown nested under the thread it's reviewing.
 - **History** — every past session, sortable, with prompt, model, effort, git branch, billed
@@ -36,7 +37,7 @@ History does not silently change an Economy comparison.
   even when burnboard is closed, with a durable episode archive.
 - **Trends** — plot tokens or estimated API cost by command or opening request. Select a bar
   to drill into a time period.
-- **Usage** — compare Codex and Claude Code by processed tokens or estimated cost. Inspect
+- **Usage & cost** — compare Codex and Claude Code by processed tokens or estimated cost. Inspect
   caching, instruction overhead, Claude Code’s saved estimates and the latest account limits.
 - **Agents** — the same spend cut by *who* spent it, so agent types can be compared on
   efficiency rather than volume.
@@ -134,7 +135,7 @@ It reads `projects/<project-slug>/<session-id>.jsonl` and the corresponding
 
 ## What it shows
 
-The eight tabs are **Activity**, **History**, **Investigate**, **Worktrees**, **Trends**, **Usage**, **Agents** and **Economy**.
+Start with **Live activity** to see what is running or needs attention. Choose **Usage & cost** for totals, comparisons and account limits. **History** lists past sessions. The other tabs are **Investigate**, **Worktrees**, **Trends**, **Agents** and **Economy**. The pilot also adds **Teams**.
 
 ### Investigate
 
@@ -159,8 +160,14 @@ runs inside the agents; it is not part of Live Monitor.
 
 ### Attention brief
 
-Activity starts with a return brief covering activity since the previous visit or a selected
-1-, 8-, 24-, or 72-hour interval. It groups the result by recorded repository and working
+**Live activity** puts **Spin watch** directly above the running threads. Its 24-hour
+summary shows the top unacknowledged thread, why it was flagged and its current status.
+Open it to review the evidence. Select it again to return to the compact view.
+
+**Attention brief** shows the open finding count and time interval alongside Spin watch.
+Expand it to see all enabled rules, change settings or review activity since your last visit
+or over the last 1, 8, 24 or 72 hours. Spin watch has its own time selector, so reviewing
+a flag leaves your saved brief interval intact. The brief groups activity by repository and working
 directory, then shows the highest-priority twelve findings first. **Show all** reveals the rest of
 the bounded response.
 
@@ -577,14 +584,13 @@ Pick a slice the plotted row never ran in and the slice wins: the row filter is 
 land on what actually ran then, rather than on empty charts and empty tables with nothing to say
 why. The scope bar names what it let go, so the reset is never silent.
 
-### Activity
+### Live activity
 
-Refreshed every 2s over Server-Sent Events.
-
-A **usage bar** at the top shows the account's rate-limit windows (% used / % left of the
-weekly limit, time to reset — read from Codex's `rate_limits` in the rollout stream), plus
-tokens today / this week and the live total. The weekly % is also mirrored into the header
-status line.
+The local thread list refreshes every two seconds. The quota strip shows remaining capacity
+for the selected providers. **Limits & resets** opens account details in **Usage & cost**.
+The count above the threads includes tokens from the displayed live sessions across their
+lifetimes. For a calendar total, choose **Today’s usage & cost**. The pilot’s **Compare teams
+in Usage** shortcut opens a report for the past 24 hours.
 
 One panel *per active agent* (any session written to in the last 15s, or mid-turn). Collapsed
 by default so many agents fit on one screen; click the **details** chip — or anywhere on the
@@ -667,16 +673,16 @@ Repository, model, effort and subagent filters apply to the charts and both tabl
   and environment metadata. The prompt labels all the work in that session. Matching uses the
   first 240 characters after whitespace normalization, ignoring case.
 
-### Usage
+### Usage & cost
 
-Open **Usage** for one view of local Codex and Claude Code activity. The header selects the
+Open **Usage & cost** for token and cost reports across Codex and Claude Code. The header selects the
 provider. Filter by repository, model or effort and optionally include subagents. **Tokens**
 and **Cost** share the filters and chart. Switch between them to compare each provider’s
 share of processed tokens with its share of estimated API cost. The old `#cost` link opens
-**Usage → Cost**. **Limits** shows the latest local account observations independently of
+**Usage & cost → Cost**. **Limits** shows the latest local account observations independently of
 historical filters. Missing observations appear as unavailable.
 
-**Past 24h** shows 24 hourly intervals ending now. The 7, 30 and 90 day choices include today
+**Today** starts at local midnight and **This week** starts on Monday. **Past 24h** shows 24 hourly intervals ending now. The 7, 30 and 90 day choices include today
 in the server’s local time zone. **All time** starts at the earliest recorded request.
 Hover over the chart or focus it and use the arrow keys to compare providers. Each request
 counts on the day it occurred, even if its session began earlier. The session count covers
@@ -895,7 +901,7 @@ models roll up to `codex`. The source name is the fallback for model-less or fut
 | `GET /api/sessions?date=YYYY-MM-DD` | full session summaries for one day |
 | `GET /api/session/:uuid` | full timeline + summary |
 | `GET /api/cost?group=model\|repo\|session\|prompt\|command&range=all\|30d\|7d&source=&repo=&model=&effort=&subagents=0\|1` | list prices, instruction estimates and Claude snapshots |
-| `GET /api/cost?by=request&group=model\|day\|repo\|session\|prompt\|command&range=24h\|7d\|30d\|90d\|all` | Usage by request time, with provider series, token classes, cache savings and the same filters as above |
+| `GET /api/cost?by=request&group=model\|day\|repo\|session\|prompt\|command&range=today\|week\|24h\|7d\|30d\|90d\|all` | Usage by request time, with provider series, token classes, cache savings and the same filters as above |
 | `GET /api/trends?period=month\|week\|day\|hourly\|slot&subagents=0\|1&source=codex\|claude&from=&to=` | aggregated rollups (`{building:true}` while first scan runs) |
 | `GET /api/command?base=&period=…&from=&to=` | one command's series, samples and poll targets |
 | `GET /api/agents?range=all\|30d\|7d&by=agent\|role\|model\|effort\|project` | per-agent-type spend, efficiency rates and command-class mix |

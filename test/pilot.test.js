@@ -158,6 +158,7 @@ pilot('team administration rejects stale changes, malformed settings and unknown
   const team = {name:'Private', stations:['a'],repos:['Sonde'],budget:null};
   const create = {action:'create',team,revision:0};
   for (const patch of [{stations:[]},{stations:['c']},{repos:['Sonde','Sonde']},{repos:['secret']},
+    {warningPercent:0},{warningPercent:100},{warningPercent:'80'},{warningPercent:65.5},{warningPercent:null},
     {repo:'Sonde'},{budget:-2},{budget:0.009},{budget:'5'},{name:''},{name:'bad\nname'}])
     assert.throws(()=>a.admin.change({...create,team:{...team,...patch}}));
   a.admin.change(create);
@@ -167,5 +168,66 @@ pilot('team administration rejects stale changes, malformed settings and unknown
   assert.throws(()=>a.admin.change({action:'delete',revision:1,id:'not-a-team'}));
   assert.equal(a.admin.config().revision,1);
   assert.equal(a.admin.config().paused,false);
+  const id = a.admin.config().teams[0].id;
+  assert.equal(a.dashboard().teams[0].warningPercent,80);
+  a.admin.change({action:'edit',id,revision:1,team:{...team,warningPercent:65}});
+  a.admin.change({action:'edit',id,revision:2,team});
+  assert.equal(a.dashboard().teams[0].warningPercent,65);
   assert.throws(()=>a.query(query({team:''})));
+});
+
+pilot('shared comparison lines reuse prices and count overlaps only once in totals and buckets', t => {
+  const a=open(':memory:','a','b'), b=open(':memory:','b','a');
+  t.after(()=>{a.close();b.close();});
+  const common={...session('1'),repo:'sonde',effort:'high'};
+  const child={...session('2','claude',200),isSubagent:true,repo:'Burnboard'};
+  collect(a,[common]);
+  collect(b,[common,child,session('3','codex',300)]);
+  a.accept(b.batch([]));
+  const create=(name,stations,repos)=>a.admin.change({action:'create',revision:a.admin.config().revision,
+    team:{name,stations,repos,budget:null}});
+  create('Engineering',['a','b'],['Sonde','Burnboard']);
+  create('Design',['b'],['Burnboard']);
+  const [first,second]=a.admin.config().teams;
+  const keys=['team:'+first.id,'team:'+second.id,'station:a','repo:Burnboard'];
+  const compare=(opts={},lines=keys)=>{
+    const q=query(opts);
+    for(const key of lines) q.append('compare',key);
+    return a.query(q);
+  };
+  const d=compare({group:'provider',range:'24h'});
+  assert.equal(d.series.length,24);
+  assert.deepEqual(d.comparisons.map(c=>c.grand.tokens),[300,200,100,200]);
+  assert.equal(d.grand.tokens,300);
+  assert.equal(d.grand.requests,2);
+  assert.deepEqual(d.grand,a.query(query({team:first.id})).grand);
+  assert.deepEqual(d.comparisons[0].rows,d.rows);
+  assert.deepEqual(d.rows.map(r=>r.label).sort(),['Claude Code','Codex']);
+  const last=d.series.at(-1);
+  assert.equal(last.lines[keys[0]].usd,d.grand.cost.total);
+  assert.equal(last.lines['station:a'].tokens,last.values.codex.tokens);
+  assert.equal(last.lines['station:a'].i,80);
+  assert.equal(last.lines[keys[0]].cr,d.grand.cls.cr);
+  assert.equal(last.lines[keys[0]].o,d.grand.cls.o);
+  assert.equal(last.values.claude.tokens,200);
+  assert.equal(Object.keys(last.values).length,2);
+  assert.deepEqual(d.series[0].lines,{});
+  assert(!JSON.stringify(d).includes('SECRET'));
+  assert.equal(compare({team:second.id}).grand.tokens,200);
+  assert.equal(compare({group:'level',subagents:0}).rows[0].label,'Parent agent');
+  assert.equal(compare({group:'effort',source:'codex'}).rows[0].label,'high');
+  for (const filter of [{model:'gpt-6.3-astra'},{repo:'Sonde'},{station:'a'},{effort:'high'}]) {
+    const result=compare(filter);
+    assert.equal(result.grand.tokens,100);
+    assert.equal(result.comparisons[1].grand.requests,0);
+  }
+  assert.equal(compare({group:'day'}).comparisons[0].rows[0].tokens,300);
+  assert.equal(compare({group:'model'}).comparisons[0].rows.length,2);
+  assert.equal(compare({group:'station'}).comparisons[0].rows.length,2);
+  assert.equal(compare({},['repo:Other']).grand.tokens,300);
+  assert.equal(compare({},[]).comparisons,undefined);
+  for(const invalid of [['team:missing'],['repo:SECRET'],['station:c'],['station:a:'],['__proto__'],['repo:Sonde','repo:Sonde'],[...keys,'station:b','repo:Sonde','repo:Other','a','b']])
+    assert.throws(()=>compare({},invalid));
+  a.admin.change({action:'delete',revision:2,id:first.id});
+  assert.throws(()=>compare());
 });
