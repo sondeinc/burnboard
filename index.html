@@ -589,7 +589,7 @@
 <main>
   <section id="tab-running">
     <div class="view-intro">
-      <div><h2>Live activity</h2><p>Monitor local threads and see what needs attention.</p></div>
+      <div><h2>Live activity</h2><p>Watch for repeated work and follow active threads.</p></div>
       <div class="view-links">
         <a id="activityUsage" href="#usage?range=today">Today’s usage &amp; cost →</a>
         <a id="activityCompare" hidden>Compare teams in Usage →</a>
@@ -599,7 +599,19 @@
       <div id="usageSummary"></div>
       <a href="#usage?mode=limits">Limits &amp; resets →</a>
     </div>
-    <div id="attention"><div class="empty">Building your attention brief…</div></div>
+    <div class="fr-monitor">
+      <a id="watchToggle" href="#running?attention=spin" aria-expanded="false" aria-controls="attention">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
+        <strong>Spin watch</strong>
+        <span id="watchSummary">Checking the last 24 hours…</span>
+        <span class="fr-chevron" aria-hidden="true"></span>
+      </a>
+      <a id="briefToggle" href="#running?attention=brief" aria-expanded="false" aria-controls="attention">
+        <span>Attention brief</span><span id="briefCount">Checking…</span>
+        <span class="fr-chevron" aria-hidden="true"></span>
+      </a>
+    </div>
+    <div id="attention" hidden><div class="empty">Building your attention brief…</div></div>
     <div class="fr-heading run-heading">
       <div><h2>Active threads</h2><p id="runCount">Waiting for activity…</p></div>
       <div class="thread-controls">

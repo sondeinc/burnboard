@@ -66,6 +66,7 @@ test('spin rule maps archived episodes onto the finding shape', t => {
   assert.equal(brief.findings({ since: start + 86400000, now: start + 90000000 }).length, 0, 'interval filter applies');
   const summary = brief.summary({ now: start + 7200000 });
   assert.equal(summary.count, 2);
+  assert.equal(summary.items.find(item => item.title === 'Thread live').reason, 'review round 42');
   assert.equal(summary.items.find(item => item.title === 'Thread live').nudgeCount, 2);
 });
 
@@ -200,8 +201,13 @@ async function mountBrief(t, overview, hash = '#running', savedState = null) {
       querySelector() { return null; }, querySelectorAll() { return []; }, replaceWith() {}, append() {} };
   };
   const root = node(), board = node();
+  const preview = node(), counter = node(), events = {};
+  const toggle = child => ({ ...node(), querySelector: () => child, setAttribute(k, v) { this[k] = v; } });
+  const watch = toggle(preview), brief = toggle(counter);
+  root.parentElement = { querySelector: selector => selector === '#watchToggle' ? watch : brief };
+  root.monitor = { watch, brief, preview, counter, events };
   const saved = savedState ? { 'burnboard.flight-recorder.v1': JSON.stringify(savedState) } : {};
-  const globals = { window: { scrollX: 0, scrollY: 0, addEventListener() {}, removeEventListener() {}, scrollTo() {}, dispatchEvent() {} },
+  const globals = { window: { scrollX: 0, scrollY: 0, addEventListener(name, fn) { events[name] = fn; }, removeEventListener() {}, scrollTo() {}, dispatchEvent() {} },
     document: { activeElement: null, createElement: node }, localStorage: { getItem: k => saved[k] || null, setItem: (k, v) => { saved[k] = v; } },
     location: { hash }, history: { replaceState() {} }, CSS: { escape: v => v }, requestAnimationFrame: () => {},
     fetch: async url => ({ ok: true, json: async () => /spin\/config/.test(url) ? { config: store.validateConfig({}).config, archive: {}, hookInstalled: {} } : overview }) };
@@ -265,6 +271,48 @@ const spinCard = (id, level, extra = {}) => ({ id, rule: 'spin', severity: level
 const plainFinding = id => ({ id, rule: 'long-wait', severity: 'medium', title: `Recorded call ${id} still has no result`, rationale: 'r', uncertainty: 'u', trigger: 't', evidence: [], evidenceCount: 1, session: id, from: start, to: start + 5 });
 const briefOf = findings => ({ findings, brief: [], lanes: [], overlaps: [], coverage: { availableSessions: 1, analyzedSessions: 1 } });
 const cardTop = (html, id) => html.match(new RegExp(`data-finding="${id}">\\s*<div class="fr-finding-top">([\\s\\S]*?)</div>`))[1];
+
+test('Live activity starts compact, prioritizes unacknowledged alerts and preserves the saved brief range', async t => {
+  const active = spinCard('live', 'alert', { to: start, spin: { level:'alert', activity:{ state:'active' } } });
+  const root = await mountBrief(t, briefOf([plainFinding('slow'), spinCard('idle','alert'), active, spinCard('seen','alert')]),
+    '#running', { range:'8', acknowledged:{ seen:1 } });
+  const { watch, brief, preview, counter, events } = root.monitor;
+  assert.equal(root.hidden, true);
+  assert.equal(brief['aria-expanded'], 'false');
+  assert.equal(counter.textContent, '3 open · 2 high · Last 8h');
+  events['burnboard:spin-summary']({ detail:{ items:[
+    {id:'seen', level:'alert', title:'Already seen', to:start+100},
+    {id:'idle', level:'alert', title:'Idle', to:start+10},
+    {id:'live', level:'alert', title:'<live>', reason:'test & repeat', activity:{state:'active'}, to:start},
+    {id:'watch', level:'watch', title:'Lower priority', to:start+20},
+  ] } });
+  assert.equal(watch.dataset.level,'alert');
+  assert.ok(preview.innerHTML.includes('2 alerts · 1 on watch'));
+  assert.ok(preview.innerHTML.includes('&lt;live&gt;'));
+  assert.ok(preview.innerHTML.includes('test &amp; repeat'));
+  const navigate = async hash => {
+    location.hash = hash;
+    events.hashchange();
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  await navigate(watch.href);
+  assert.equal(root.hidden, false);
+  assert.equal(watch['aria-expanded'], 'true');
+  assert.ok(root.innerHTML.includes('value="24" selected'));
+  assert.ok(!root.innerHTML.includes('class="fr-brief"'));
+  assert.ok(root.innerHTML.indexOf('data-finding="live"') < root.innerHTML.indexOf('data-finding="idle"'));
+  await navigate(brief.href);
+  assert.equal(brief['aria-expanded'], 'true');
+  assert.ok(root.innerHTML.includes('value="8" selected'));
+  assert.ok(root.innerHTML.includes('class="fr-brief"'));
+  assert.equal(root.savedState().range,'8');
+  await navigate(brief.href);
+  assert.equal(root.hidden,true);
+  events['burnboard:spin-summary']({ detail:{ items:[] } });
+  assert.ok(preview.innerHTML.includes('No unacknowledged flags'));
+  events['burnboard:spin-summary']({ detail:null });
+  assert.equal(preview.innerHTML, 'Summary unavailable');
+});
 
 test('spin card kickers: no "watch" level word, an Alert marker on alert cards, the activity state kept', async t => {
   const root = await mountBrief(t, briefOf([spinCard('w1', 'watch'), spinCard('a1', 'alert')]));

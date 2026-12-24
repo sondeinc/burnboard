@@ -145,3 +145,16 @@
   #costRange { display:flex; width:100%; background:var(--panel); }
   #tab-usage #costRange button { padding:6px 4px; flex:1 0 24%; }
 }
+
+@media(max-width:600px) {
+  #tab-running .run-heading { gap:5px; }
+  #runCount { font-size:12px; }
+  .thread-controls { gap:5px; }
+  .thread-controls > div { gap:5px; }
+  .thread-controls .seg button { padding:5px 7px; }
+  .thread-controls #runRepo { max-width:34vw; }
+  .thread-controls #livePause { margin-right:0; }
+  .thread-controls > div:first-of-type { order:1; }
+  .live-quota { gap:4px; margin-bottom:10px; padding:6px 0; }
+  #usageSummary { gap:3px; }
+}

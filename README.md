@@ -158,8 +158,14 @@ runs inside the agents; it is not part of Live Monitor.
 
 ### Attention brief
 
-Activity starts with a return brief covering activity since the previous visit or a selected
-1-, 8-, 24-, or 72-hour interval. It groups the result by recorded repository and working
+**Live activity** puts **Spin watch** directly above the running threads. Its 24-hour
+summary shows the top unacknowledged thread, why it was flagged and its current status.
+Open it to review the evidence. Select it again to return to the compact view.
+
+**Attention brief** shows the open finding count and time interval alongside Spin watch.
+Expand it to see all enabled rules, change settings or review activity since your last visit
+or over the last 1, 8, 24 or 72 hours. Spin watch has its own time selector, so reviewing
+a flag leaves your saved brief interval intact. The brief groups activity by repository and working
 directory, then shows the highest-priority twelve findings first. **Show all** reveals the rest of
 the bounded response.
 
