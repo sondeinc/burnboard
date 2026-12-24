@@ -638,7 +638,8 @@
 
   <section id="tab-usage" hidden>
     <div class="cost-controls">
-      <h2>Usage <small>· Local</small></h2>
+      <h2>Usage <small id="scopeLabel">· Local</small></h2>
+      <select id="pilotScope" aria-label="Workstation scope" hidden><option value="">Local</option><option value="team">Both workstations</option></select>
       <span class="seg" id="costRange" role="group" aria-label="Request date range">
         <button data-range="24h">Past 24h</button><button data-range="7d">7 days</button><button data-range="30d" class="on">30 days</button><button data-range="90d">90 days</button><button data-range="all">All time</button>
       </span>
@@ -656,13 +657,14 @@
         <label><input type="checkbox" id="costSub"> Include subagents</label>
         <a id="usageExplore" href="#trends" title="Open Trends with the same filters and its own time scale">Explore in Trends →</a>
       </div>
+      <div id="pilotStatus" hidden></div>
       <div id="usageStatus" role="status"></div>
       <div id="usageReport" hidden>
         <div id="costSummary"></div>
         <div class="cost-controls">
           <h3>Breakdown</h3>
           <span class="seg" id="costGroup">
-            <button data-group="model" class="on">Model</button><button data-group="day">Day</button><button data-group="repo">Repository</button><button data-group="session">Session</button><button data-group="prompt">Prompt</button><button data-group="command">Command</button>
+            <button data-group="model" class="on">Model</button><button data-group="day">Day</button><button data-group="repo">Repository</button><button data-group="station" hidden>Workstation</button><button data-group="session">Session</button><button data-group="prompt">Prompt</button><button data-group="command">Command</button>
           </span>
           <input type="search" id="costSearch" placeholder="Filter rows…" aria-label="Filter usage rows">
           <select id="costSort" aria-label="Rank by">

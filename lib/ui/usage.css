@@ -61,3 +61,8 @@
   #usageExplore { margin-left:0; }
   #costRows th, #costRows td { padding:8px 5px; }
 }
+#pilotScope { margin-right:auto; }
+#tab-usage h2:has(#scopeLabel[hidden]) { margin-right:0; }
+#pilotStatus { display:flex; gap:6px 20px; flex-wrap:wrap; padding:9px 12px; background:var(--panel); border-radius:6px; color:var(--dim); font-size:12px; }
+#pilotStatus b { color:var(--fg); margin-right:5px; }
+#pilotStatus .stale, #pilotStatus .stale b { color:var(--yellow); }

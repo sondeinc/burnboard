@@ -28,6 +28,9 @@ function argVal(name, def) {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] ? args[i + 1] : def;
 }
+// Sharing requires an explicit, private configuration directory.
+const pilotDir = argVal('--pilot', null);
+const pilot = pilotDir ? require('./lib/pilot/sync').start(pilotDir) : null;
 const PORT = parseInt(argVal('--port', process.env.PORT || '4317'), 10);
 // Spin watch setup check: printed after the startup banner (see
 // lib/spin-setup.js). --spin-check-only prints it and exits, non-zero when
@@ -388,7 +391,7 @@ let building = false;
 let rollupReady = false;
 let buildProgress = { done: 0, total: 0 };
 
-const ROLLUP_VERSION = 28;   // bump to force a full re-scan when the parser changes
+const ROLLUP_VERSION = 29;   // bump to force a full re-scan when the parser changes
 const rollupStore = require('./lib/rollup-cache')({ root: path.join(__dirname, '.cache'),
   version: ROLLUP_VERSION, policy: TEXT_TOKEN_POLICY });
 function loadRollupCache() {
@@ -432,6 +435,10 @@ async function refreshRollups() {
     // Retry only failed session writes, even if no transcript changed this tick.
     rollupStore.save();
     rollupReady = true;
+    if (pilot) {
+      try { pilot.collect(rollupCache.sessions.values(), repoKeyOf); }
+      catch (e) { console.error('Pilot collection failed', e.code || 'invalid record'); }
+    }
   } finally {
     building = false;
   }
@@ -2059,6 +2066,18 @@ const server = http.createServer((req, res) => {
     return json(res, 200, rollupFacets());
   }
 
+  if (pathn === '/api/pilot' || pathn === '/api/pilot/usage') {
+    if (!pilot) return json(res, 200, { enabled: false });
+    const host = req.headers.host;
+    if (req.method !== 'GET' || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
+        (req.headers.origin && req.headers.origin !== 'http://' + host) ||
+        req.headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { error: 'Local only' });
+    if (pathn === '/api/pilot') return json(res, 200, { enabled: true, ...pilot.status() });
+    if (!rollupReady) return json(res, 200, { building: true, progress: buildProgress });
+    try { return json(res, 200, pilot.query(url.searchParams)); }
+    catch { return json(res, 400, { error: 'Invalid pilot query' }); }
+  }
+
   if (pathn === '/api/cost') {
     ensureRollups();
     if (!rollupReady) return json(res, 200, { building: true, progress: buildProgress });
@@ -2211,6 +2230,16 @@ server.on('error', (err) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
+  if (pilot) {
+    // Work even when no browser is connected. Never sync a partial scan.
+    const tick = async () => {
+      if (building) return;
+      try { await refreshRollups(); await pilot.sync(); }
+      catch (e) { console.error('Pilot refresh failed', e.code || 'scan error'); }
+    };
+    setInterval(tick, 60000).unref();
+    tick();
+  }
   console.log(`burnboard`);
   for (const s of SOURCES) {
     console.log(`  ${s.label} → ${s.root}  [${s.rootWhy}]`);
