@@ -158,6 +158,7 @@ pilot('team administration rejects stale changes, malformed settings and unknown
   const team = {name:'Private', stations:['a'],repos:['Sonde'],budget:null};
   const create = {action:'create',team,revision:0};
   for (const patch of [{stations:[]},{stations:['c']},{repos:['Sonde','Sonde']},{repos:['secret']},
+    {warningPercent:0},{warningPercent:100},{warningPercent:'80'},{warningPercent:65.5},{warningPercent:null},
     {repo:'Sonde'},{budget:-2},{budget:0.009},{budget:'5'},{name:''},{name:'bad\nname'}])
     assert.throws(()=>a.admin.change({...create,team:{...team,...patch}}));
   a.admin.change(create);
@@ -167,5 +168,10 @@ pilot('team administration rejects stale changes, malformed settings and unknown
   assert.throws(()=>a.admin.change({action:'delete',revision:1,id:'not-a-team'}));
   assert.equal(a.admin.config().revision,1);
   assert.equal(a.admin.config().paused,false);
+  const id = a.admin.config().teams[0].id;
+  assert.equal(a.dashboard().teams[0].warningPercent,80);
+  a.admin.change({action:'edit',id,revision:1,team:{...team,warningPercent:65}});
+  a.admin.change({action:'edit',id,revision:2,team});
+  assert.equal(a.dashboard().teams[0].warningPercent,65);
   assert.throws(()=>a.query(query({team:''})));
 });

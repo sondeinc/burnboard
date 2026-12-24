@@ -1998,6 +1998,7 @@ async function teamsApi(req, res, url) {
       (req.method !== 'GET' && req.headers.origin !== 'http://' + host))
     return json(res, 403, { error: 'Open Teams on the local dashboard.' });
   if (req.method === 'GET' && url.searchParams.has('list')) return json(res, 200, pilot.list());
+  if (req.method === 'GET' && url.searchParams.has('alerts')) return json(res, 200, pilot.alerts());
   if (req.method === 'POST') {
     if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
       return json(res, 415, { error: 'JSON required.' });

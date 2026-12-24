@@ -89,5 +89,18 @@ test('only local dashboard writes can change settings, pause exchanges and resum
   assert.equal(resumed.paused,false);
   assert.ok(resumed.stations[1].scanned>initial.stations[1].scanned);
   assert.equal((await post({action:'sync'})).status,200);
+  const alerts = async () => (await fetch(base+route+'?alerts=1')).json();
+  assert.deepEqual(await alerts(), {count:0,reached:false});
+  const at = Date.now()-60000;
+  peer.collect([{id:'priced',source:'codex',startedAt:new Date(at).toISOString(),
+    requestUsage:[{at,model:'gpt-6.3-astra',tokens:100000,cls:{i:100000,cc:0,cr:0,o:0}}]}],()=>null);
+  assert.equal((await post({action:'sync'})).status,200);
+  const id = initial.teams[0].id;
+  const team = {...create.team,stations:['b'],budget:0.01,warningPercent:75};
+  assert.equal((await post({action:'edit',revision:3,id,team})).status,200);
+  assert.deepEqual(await alerts(), {count:1,reached:true});
+  assert.equal((await get()).teams[0].forecast.alert,'reached');
+  assert.equal((await post({action:'edit',revision:4,id,team:{...team,budget:null}})).status,200);
+  assert.deepEqual(await alerts(), {count:0,reached:false});
   assert.equal(peer.dashboard().teams.length,0);
 });

@@ -552,7 +552,7 @@
     <a href="#worktrees" data-tab="worktrees">Worktrees</a>
     <a href="#trends" data-tab="trends">Trends</a>
     <a href="#usage" data-tab="usage">Usage</a>
-    <a href="#teams" data-tab="teams" id="teamsTab" hidden>Teams</a>
+    <a href="#teams" data-tab="teams" id="teamsTab" hidden>Teams <span id="budgetCount" hidden></span></a>
     <a href="#agents" data-tab="agents">Agents</a>
     <a href="#economy" data-tab="economy">Economy</a>
   </nav>
@@ -647,9 +647,12 @@
     <p id="teamMessage" role="status"></p>
     <div id="teamBody" hidden>
       <div id="teamSummary"></div>
-      <div class="ta-head"><h3>Reporting teams</h3><span>Last 30 days · All providers · Includes subagents</span></div>
+      <div id="budgetAlerts" role="status" hidden></div>
+      <div class="ta-head"><h3>Reporting teams</h3><span>Last 30 days · All providers · Includes subagents</span>
+        <select id="teamMetric" aria-label="Team chart metric" hidden><option value="cost">Daily spend</option><option value="tokens">Daily tokens</option></select>
+      </div>
       <div id="teamRows" class="ta-panel"></div>
-      <p class="ta-note">Teams can overlap. The combined total counts each request once. Budgets track estimated API cost and never block usage.</p>
+      <p class="ta-note">Projections use the last 7 complete days of priced requests. Teams can overlap. The combined total counts each request once.</p>
       <div class="ta-head">
         <h3>Workstations</h3>
         <span id="teamSyncState"></span>
@@ -669,6 +672,8 @@
         <fieldset><legend>Repositories</legend><div id="teamRepos"></div>
           <small>Other includes all unnamed repositories.</small></fieldset>
         <label>30-day budget in USD <small>(optional)</small><input name="budget" type="number" min="0.01" step="0.01" max="1000000000" placeholder="No budget"></label>
+        <label id="teamWarning" hidden>Warn at (% of budget)<input name="warningPercent" type="number" min="1" max="99" step="1" required></label>
+        <small class="ta-hint">Dashboard alerts flag your warning threshold, projected crossings and actual budget crossings. Alerts never block usage.</small>
         <p id="teamError" role="alert"></p>
         <div class="ta-actions"><button type="button" id="teamDelete" hidden>Delete team</button>
           <button type="button" id="teamCancel">Cancel</button><button class="ta-primary" type="submit">Save team</button>
@@ -3541,7 +3546,7 @@ function instructionCost(r) {
   return r.agents || r.claude ? costUSD(r.agentsUSD + r.claudeUSD) : '–';
 }
 const usageView = window.BurnboardUsage?.mount();
-const teamsView = window.BurnboardTeams?.mount();
+const teamsView = window.BurnboardTeams?.mount(usageView?.ready);
 
 let curTab = 'running';
 const TABS = ['running', 'history', 'trends', 'usage', 'teams', 'agents', 'economy', 'investigate', 'worktrees'];

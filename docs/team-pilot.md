@@ -61,13 +61,27 @@ Open [combined Usage](http://localhost:4317/#usage?scope=team) and select Workst
 Open [Teams](http://localhost:4317/#teams) on the workstation you use for administration. The tab appears when the pilot is enabled. Anyone who can use that local dashboard can manage its reporting teams. A team is a saved selection of existing workstation and repository labels. It grants no permissions and provides no separation between users.
 
 1. Select **New team**, give it a unique name and choose one or both workstations. Select at least one of **Sonde**, **Burnboard** or **Other**. **Other** always includes all unnamed repositories.
-2. Optionally set a USD budget. The dashboard shows the last 30 local calendar days including today, all providers and subagents. Budget indicators turn amber at 80% and red at 100%. They use estimated list prices. Unpriced requests make the estimate a lower bound. No usage is blocked.
+2. Optionally set a USD budget. The dashboard shows the last 30 local calendar days including today, all providers and subagents. Choose a warning threshold from 1% to 99% (default 80%). Indicators turn amber at the threshold or a projected crossing and red when spending reaches the budget. They use estimated list prices. Unpriced requests make the estimate a lower bound. No usage is blocked.
 3. Open a team name to inspect the matching scope in **Usage**. Each daily bar represents token volume within its own row. Combined totals deduplicate before applying scopes. A request can appear in two overlapping teams but contributes once to the combined figure.
 4. Choose **Edit** to change membership, rename or delete a team. Changes apply to historical reports immediately. Deleting a team keeps the underlying usage records. Refresh if another tab saved changes first.
 
 Settings and the last 20 changes, including deleted team names, stay in the local pilot SQLite database. They do not travel to the peer or MCP. Each dashboard can hold up to 50 reporting teams. Use one workstation as the source of your reporting definitions. Membership changes never change which records are collected or sent.
 
 The console refreshes every minute while visible. Check the last scan and receipt times, three-minute freshness warnings, excluded duplicate count and certificate dates. Certificate warnings start 30 days before expiry. The connecting workstation also has **Sync now** to exchange the latest complete snapshots and **Pause sync** to stop exchanges until resumed. A pause survives restarting that service. Both machines continue collecting locally. Resume to reconcile the pending changes. Pausing does not revoke trust or delete history. For enrollment, retirement or renewal use the setup and operations instructions in this guide.
+
+### Projected spend and budget alerts
+
+The **Next 30 days** estimate works without a budget. It multiplies the average daily list cost of the last seven complete local calendar days by 30. Quiet days count toward the average. Today counts toward current spend but stays out of that average. Switch the team chart between daily spend and tokens to inspect recent activity.
+
+A team needs evidence of activity on or before the first day of that week and at least one priced request during the week. Missing history, no activity, a fully unpriced week or a stale assigned workstation suppresses the projection. Partial projections use only priced requests. These are estimates of usage at API rates. They do not predict invoices, quota resets or subscription charges.
+
+Set a rolling USD budget in **Edit** to enable in-app alerts. The Teams badge counts affected teams once each. Each team shows the most urgent applicable alert.
+
+- **Budget reached** means estimated spending over the last 30 days including today has reached the budget. This alert and the warning threshold still apply to known spending if a forecast is unavailable.
+- **Projected crossing** shows when the rolling total could first reach the budget. For each of the next 30 days, the calculation removes the oldest day's cost and adds one day at the seven-day pace. It holds today's spend at its current amount.
+- **Threshold reached** means the team passed its warning percentage without a projected crossing.
+
+Alerts update while the dashboard is visible and clear when the condition ends. They stay local. Burnboard sends no email or external notification. Use the alert's team link to review the underlying Usage report. Clear the budget to disable alerts and keep the projection.
 
 ## Read-only MCP
 
