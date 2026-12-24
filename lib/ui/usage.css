@@ -1,0 +1,63 @@
+#tab-usage [hidden] { display:none; }
+#tab-usage { font-variant-numeric:tabular-nums; }
+#tab-usage h2 { color:var(--fg); font-size:16px; text-transform:none; letter-spacing:0; }
+#tab-usage h3 { color:var(--fg); font-size:14px; font-weight:600; margin:0; }
+#tab-usage small { font-size:12px; font-weight:400; color:var(--dim); }
+#usageScope { border-bottom:1px solid var(--border); padding-bottom:14px; }
+#usageScope .facetmark:empty { display:none; }
+#usageReport[aria-busy="true"] { opacity:.6; pointer-events:none; }
+#usageScope label { display:flex; align-items:center; gap:4px; }
+#usageExplore { margin-left:auto; }
+#usageStatus, .u-note { font-size:12px; color:var(--dim); }
+.u-note { margin:16px 0; }
+.u-hero { display:grid; grid-template-columns:minmax(275px,1fr) minmax(0,2.2fr); gap:4%; color:var(--dim); padding:14px 0 6px; }
+.u-main { display:block; color:var(--fg); font-size:clamp(32px,3.5vw,46px); line-height:1.25; letter-spacing:-1px; }
+.u-provider { margin:22px 0 0; font-size:13px; }
+.u-provider>div, .u-model, #usageTip>div { display:flex; gap:8px; align-items:center; color:var(--fg); }
+.u-provider>div { font-size:15px; margin-bottom:3px; flex-wrap:wrap; }
+.u-provider .mlogo, .u-model .mlogo { width:16px; height:16px; }
+.u-provider i, .u-key i { display:inline-block; width:9px; height:9px; background:var(--vendor); border-radius:50%; }
+.u-provider b, #usageTip b { margin-left:auto; }
+.u-chart h3 small { margin-left:6px; }
+#usagePlot { position:relative; height:210px; margin:20px 4px 26px 65px; font-size:11px; cursor:crosshair; touch-action:pan-y; }
+#usagePlot svg { width:100%; height:100%; position:absolute; inset:0; overflow:visible; }
+.u-grid { position:absolute; width:100%; border-top:1px solid var(--border); }
+.u-grid span { position:absolute; right:calc(100% + 10px); transform:translateY(-50%); }
+.u-dates { display:flex; position:absolute; top:calc(100% + 6px); width:100%; justify-content:space-between; }
+.u-dates span:only-child { margin:auto; }
+#usageTip { position:absolute; top:12px; width:205px; max-width:100%; border-radius:9px; background:var(--panel); border:1px solid var(--border); padding:10px 12px; font-size:12px; box-shadow:0 4px 12px #0002; pointer-events:none; }
+#usageTip>div { margin-top:4px; }
+#usageTip>div:last-of-type { border-top:1px solid var(--border); padding-top:5px; }
+#usageCursor { position:absolute; height:100%; top:0; border-left:1px solid var(--dim); pointer-events:none; }
+.u-totals { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; border-top:1px solid var(--border); padding:18px 0 22px; font-size:13px; color:var(--dim); }
+.u-totals strong { display:block; font-weight:600; font-size:19px; color:var(--fg); }
+.u-mix { display:flex; gap:2px; height:10px; margin:10px 0; overflow:hidden; border-radius:4px; background:var(--panel); }
+.u-mix i { min-width:2px; border-radius:2px; }
+.u-key { display:flex; gap:6px 20px; flex-wrap:wrap; color:var(--dim); font-size:13px; margin-bottom:24px; }
+.u-key i { margin-right:4px; border-radius:2px; }
+.u-key b { color:var(--fg); font-weight:500; }
+#usageReport>.cost-controls { margin:14px 0 8px; }
+#costRows th, #costRows td { padding:10px 8px; }
+#costRows td:first-child { color:var(--dim); width:28px; }
+#costRows td:nth-child(2) { width:48%; }
+#costRows .num { white-space:nowrap; }
+.u-share { margin-top:5px; height:2px; border-radius:1px; min-width:2px; }
+.u-window { margin:18px 0; }
+.u-window progress { display:block; width:100%; accent-color:var(--accent); }
+.u-window small + small { float:right; }
+@media(max-width:900px) {
+  .u-hero { grid-template-columns:1fr; gap:26px; }
+  .u-provider { margin-top:14px; }
+  .u-totals { grid-template-columns:repeat(3,1fr); }
+  #tab-usage .seg button { padding:6px 9px; }
+}
+@media(max-width:540px) {
+  .u-totals { grid-template-columns:repeat(2,1fr); }
+  #usagePlot { height:170px; margin-left:56px; }
+  #costRange { order:3; }
+  #tab-usage .seg button { padding:6px 7px; }
+  #tab-usage #costSearch { margin:0; max-width:45%; }
+  #costSort { max-width:50%; }
+  #usageExplore { margin-left:0; }
+  #costRows th, #costRows td { padding:8px 5px; }
+}

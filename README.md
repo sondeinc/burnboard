@@ -34,8 +34,10 @@ History does not silently change an Economy comparison.
 - **Spin watch** — an Attention Brief rule for agents that are churning (review-round treadmills,
   merge-gate ceremony), fed by an optional always-on hook that runs inside Codex and Claude Code
   even when burnboard is closed, with a durable episode archive.
-- **Trends** — token consumption bucketed over time, split into two lists (by base command, by
-  prompt); click a bar to drill into it, click a row to plot just that command or prompt.
+- **Trends** — plot tokens or estimated API cost by command or opening request. Select a bar
+  to drill into a time period.
+- **Usage** — compare Codex and Claude Code by processed tokens or estimated cost. Inspect
+  caching, instruction overhead, Claude Code’s saved estimates and the latest account limits.
 - **Agents** — the same spend cut by *who* spent it, so agent types can be compared on
   efficiency rather than volume.
 - **Economy** — a token-waste audit: which commands dump the most output back into context,
@@ -127,11 +129,12 @@ It picks the first one containing a `sessions/` directory.
 2. `$CLAUDE_HOME`
 3. `~/.claude`
 
-It reads the flat `projects/<project-slug>/<session-id>.jsonl` transcripts underneath.
+It reads `projects/<project-slug>/<session-id>.jsonl` and the corresponding
+`<session-id>/subagents/agent-*.jsonl` transcripts underneath.
 
 ## What it shows
 
-Seven tabs: **Activity**, **History**, **Investigate**, **Worktrees**, **Trends**, **Agents**, **Economy**.
+The eight tabs are **Activity**, **History**, **Investigate**, **Worktrees**, **Trends**, **Usage**, **Agents** and **Economy**.
 
 ### Investigate
 
@@ -562,9 +565,9 @@ highlighted. `↺` steps back one level and `clear` returns to everything; both 
 empty slice too, so a stray click is never a dead end.
 
 Bar width follows the bucket count, so three months are readable and ninety days stay narrow.
-Below a day, buckets are keyed by the time each *command* ran rather than by session start — but
-only as far back as the sources keep per-command timestamps (~24h). Older sub-day ranges fall
-back to session start time and say so.
+Day, week and month charts group sessions by start date. Below a day, Trends groups
+requests and commands by their own timestamps. A session that spans midnight can contribute
+usage to several days when you drill into the hourly view.
 
 **The table picks *what*.** Clicking a row plots just that command, prompt or invocation in the
 charts above, shown as a chip you can clear on its own. The two filters compose: one time slice,
@@ -655,17 +658,41 @@ from the first real line of its prompt, since a hex id says nothing.
 
 ### Trends
 
-Consumption aggregated over **hour / day / week / month** buckets (toggle top-right; model and
-effort filters; optionally include subagents). Shows grand totals, a tokens-per-bucket bar chart,
-and two independent lists:
+Switch between **tokens** and **list rate** for hour, day, week and month charts.
+Select a bar to drill down. Select a command or opening request to plot its history.
+Repository, model, effort and subagent filters apply to the charts and both tables.
 
-- **By base command** — every base command with its token total for the current slice, run count,
-  and a trend sparkline.
-- **By prompt** — the same, keyed by each session's opening prompt (near-duplicates merged).
+- **By base command** attributes a share of each request’s new tokens to the tools it called.
+- **By prompt** groups sessions by the first recorded request, skipping injected instructions
+  and environment metadata. The prompt labels all the work in that session. Matching uses the
+  first 240 characters after whitespace normalization, ignoring case.
 
-Click a bar to drill into that bucket; click a row to plot just that command or prompt over time
-— e.g. how `sed`'s or `apply_patch`'s consumption has moved week to week. Each list has a filter
-box.
+### Usage
+
+Open **Usage** for one view of local Codex and Claude Code activity. The header selects the
+provider. Filter by repository, model or effort and optionally include subagents. **Tokens**
+and **Cost** share the filters and chart. Switch between them to compare each provider’s
+share of processed tokens with its share of estimated API cost. The old `#cost` link opens
+**Usage → Cost**. **Limits** shows the latest local account observations independently of
+historical filters. Missing observations appear as unavailable.
+
+**Past 24h** shows 24 hourly intervals ending now. The 7, 30 and 90 day choices include today
+in the server’s local time zone. **All time** starts at the earliest recorded request.
+Hover over the chart or focus it and use the arrow keys to compare providers. Each request
+counts on the day it occurred, even if its session began earlier. The session count covers
+sessions with usage in the selected window. A session may appear on more than one day.
+
+Use **Model**, **Day**, **Repository**, **Session**, **Prompt** or **Command** to regroup the
+same requests. Select a session to open its timeline. Search filters rows only. **Explore in
+Trends** carries the provider, repository, model, effort, subagent and unit choices into the
+existing drill-down. Trends keeps its own time scale and groups whole sessions by start date
+at daily and coarser resolutions.
+
+To find an oversized instruction file, choose **Cost → Session** and sort by **Largest instruction
+load**. This ranks sessions by their peak estimated instruction tokens in one request.
+**Highest instruction cost** ranks by cumulative estimated dollars across requests, including
+repeated reads. The summary separates AGENTS.md and CLAUDE.md and shows how many requests
+had observable instruction text.
 
 ### Agents
 
@@ -758,7 +785,7 @@ Neither method verifies the live consumer's tokenizer or establishes billing. Mo
 reasoning is encrypted in the rollout files, so the "why" behind each step isn't available —
 only what ran and what came back.
 
-History, Trends, Agents and Economy share a one-time streaming scan of every session file
+History, Trends, Usage, Agents and Economy share a one-time streaming scan of every session file
 (~70s for ~1100 sessions across ~12GB of transcripts; only parses relevant lines), cached to
 unencrypted `.cache/rollups/<parser-and-counting-policy-hash>/<session-id-hash>.msgpack`
 files and refreshed incrementally after. Only changed sessions are written, with atomic
@@ -770,37 +797,44 @@ details, so treat them with the same privacy care as the transcripts. The cache 
 timestamp, which is what makes sub-day drilling exact over all history — roughly 30MB and 170MB
 resident for ~124k commands. Bumping `ROLLUP_VERSION` invalidates it and re-scans once.
 
-## Cost, and what it isn't
+## How Burnboard estimates costs
 
-The consumption-by-base-command panel has a `tokens` / `list rate` lens, and the per-command
-drill-down prices itself. The dollars come from an explicit rate table in `lib/pricing.js` — per
-model, per billing class, per million tokens.
+**Calculated list cost** prices individual requests at the standard rates in `lib/pricing.js`,
+checked December 23, 2026 against [OpenAI](https://developers.openai.com/api/docs/pricing)
+and [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing). The same rates
+apply across history. Plan credits, contracted prices, service tiers and provider-specific
+fees can change actual charges. Missing prices or incomplete usage make totals partial.
 
-**The four classes bill at rates that differ by 50×.** Taking a model's base input price as 1×:
-cache read is 0.1× (0.025× on Fable 5.1), uncached input 1×, cache write 1.25× at the default
-5-minute TTL (2× at 1h — it costs *more* than sending the tokens uncached, and breaks even on the
-second read), and output 5× on an Opus-tier model. OpenAI has no write premium: caching there is
-a read discount only. So a raw token count and a dollar figure rank sessions differently — on a
-typical session cache read is ~97% of the tokens and ~66% of the cost, while output is 0.3% of
-the tokens and 11% of the cost.
-
-**These dollars are not a bill.** Every place they appear says so, and names your live quota
-windows when it can see them: a percentage-of-quota window (Claude's `~/.claude.json`, Codex's
-`rate_limits`) means the account is on a plan and is not billed per token at all. What the figure
-means is *what these tokens would have cost on metered API billing* — useful for ratios, for
-comparing commands, and for knowing what an agent would cost if you moved it onto the API. Under
-a plan the marginal cost of a token is zero until a window fills, and then the window is the cost,
-not money.
-
-**Costs are priced per session, at that session's own model.** A week's window mixes Opus, Sonnet
-and Codex sessions; there is no single rate for it. Sessions whose model is missing from the table
-are counted and declared (`+ 2 sessions on an unpriced model — not in the total`) rather than
-silently dropped, and an unknown model makes the lens say so instead of inventing a number.
-
-**Cache read is excluded from per-command costs.** It is the conversation resent for every
-request — shared by the whole session, caused by no single command. The panel reconciles the
-difference out loud rather than leaving a gap: *Σ $11.38 across these commands · the session cost
-$57.39, the other $46.01 being cache read.*
+- **Input** separates fresh tokens, cache writes and cache reads. Claude reports these
+  separately. Codex input already includes cached tokens. Burnboard subtracts reads and
+  any explicitly reported writes before pricing fresh input. Unspecified write durations
+  use the shorter rate. Claude reports five-minute and one-hour writes separately.
+- **Estimated cache savings** price the same input as entirely fresh and subtract its calculated
+  cost, including cache writes. Write premiums can outweigh read discounts. Only priced
+  requests contribute. Thinking tokens count within output when a provider reports them
+  separately. Other output includes any thinking the provider does not distinguish.
+- **Long context** uses the full input size of each request, including cached tokens.
+  For supported GPT models, requests above 272,000 input tokens use double the standard
+  input rates and 1.5 times the output rate. Haiku 5.5 uses its own threshold of 100,000.
+  Reasoning tokens are already included in output.
+- **Claude Code estimate** uses the latest saved `cost-state` snapshot per session and
+  its per-model amounts when available. This estimate can include additional activity,
+  such as auxiliary model calls. Coverage appears alongside the estimate. It stays separate
+  from calculated costs. Usage withholds the estimate for partially selected sessions and
+  omits multi-day estimates from individual day rows. Snapshot-only models can appear in
+  Cost without recorded tokens. Neither estimate establishes actual subscription charges.
+- **Instructions** use the Codex instruction block and Claude’s logged file sections
+  and successful Read results. Burnboard never opens paths named in a transcript.
+  The estimate uses four characters per token by default. With `--local-tokens`, Codex
+  instruction blocks use the optional o200k_base encoding when available. Each request
+  counts the most recently observed text, capped at its input size. Available cache reads
+  are assigned first, with the remainder priced at the average fresh and write rate.
+  Claude compaction clears prior file evidence. Missing text, partial reads and actual
+  cache placement limit precision. This cost is already part of input, and a dash indicates
+  missing evidence.
+- **Commands** share the fresh input, writes and output of their request. Shared cache
+  reads and requests without tools stay in session totals. Individual tool costs are
+  approximate. A call without a matching usage record has no price.
 
 **On a single command, the unit is cost per call.** A total is unreadable on its own — $11.85 is
 neither good nor bad. The command panel gives the per-call cost set against the median command in
@@ -830,16 +864,14 @@ models roll up to `codex`. The source name is the fallback for model-less or fut
 - `codex-auto-review` turns are tracked as a separate flag, not counted as the primary model.
 - Codex tool calls are JS snippets (`tools.exec_command({cmd:"…"})`); `extractCmd()` digs out the
   real shell string (string, array, or template-literal form, plus `apply_patch`).
-- Per-command token cost is approximate. For Codex, tokens accrue between a command and the next
-  `token_count` event. For Claude Code, one assistant turn's `usage` block covers all of that
-  turn's tool calls at once, so the turn's new tokens are split evenly across them. The same even
-  split is kept per billing class, so a command can be priced at each class's own rate rather than
-  a blended one.
-- Per-base-command totals are tallied in `lib/cmdtally.js` as commands arrive, not derived from
-  `sum.commands` — that array is a ring buffer holding the last 300 calls, and anything computed
-  from it silently covers only the tail of a long session.
-- Rates live in one table (`lib/pricing.js`), matched by model-id prefix so dated suffixes
-  (`claude-haiku-4-5-20251001`) resolve. An unmatched model returns no rate rather than a guess.
+- `lib/accounting.js` joins Claude fragments by message ID, preserves distinct tool calls and
+  applies the latest usage once. Within a Claude session family, the main transcript takes
+  precedence over copies in subagent files. Siblings are checked in stable file order.
+  Codex commands share the next distinct usage record.
+  Repeated snapshots of the same cumulative counter are skipped.
+- `lib/cmdtally.js` totals all calls, including those outside the 300-call display buffer.
+- Rates match exact model IDs and dated snapshots. Bump `ROLLUP_VERSION` when changing
+  prices or parsing rules to rebuild saved costs.
 
 ### Codex vs. Claude Code
 
@@ -849,7 +881,7 @@ models roll up to `codex`. The source name is the fallback for model-less or fut
 | Token usage | cumulative counters (`total_token_usage` / `last_token_usage`), reconstructed | self-contained `usage` per assistant turn |
 | Tool calls | JS snippets (`tools.exec_command({cmd:"…"})`), unwrapped by `extractCmd()` | structured `tool_use` objects, already parsed |
 | Base commands | shell verb from the exec string | tool name (`Read`, `Edit`, …), with `Bash` split into its shell verb |
-| Subagents | separate rollout file per subagent, linked by `parent_thread_id` | `isSidechain` turns interleaved in the parent file — folded into the parent's totals for now |
+| Subagents | separate rollout file per subagent, linked by `parent_thread_id` | nested agent transcripts linked to the parent, legacy inline turns folded into the parent |
 | Compaction | detected (counter resets), marked on the chart | not currently detected |
 | Economy signals | full (output tokens, truncation, polling, re-runs) | tool-call counts and token totals; the exec-session polling signals don't apply |
 
@@ -862,6 +894,8 @@ models roll up to `codex`. The source name is the fallback for model-less or fut
 | `GET /api/history` | lightweight rollup rows for the History table (all sessions) |
 | `GET /api/sessions?date=YYYY-MM-DD` | full session summaries for one day |
 | `GET /api/session/:uuid` | full timeline + summary |
+| `GET /api/cost?group=model\|repo\|session\|prompt\|command&range=all\|30d\|7d&source=&repo=&model=&effort=&subagents=0\|1` | list prices, instruction estimates and Claude snapshots |
+| `GET /api/cost?by=request&group=model\|day\|repo\|session\|prompt\|command&range=24h\|7d\|30d\|90d\|all` | Usage by request time, with provider series, token classes, cache savings and the same filters as above |
 | `GET /api/trends?period=month\|week\|day\|hourly\|slot&subagents=0\|1&source=codex\|claude&from=&to=` | aggregated rollups (`{building:true}` while first scan runs) |
 | `GET /api/command?base=&period=…&from=&to=` | one command's series, samples and poll targets |
 | `GET /api/agents?range=all\|30d\|7d&by=agent\|role\|model\|effort\|project` | per-agent-type spend, efficiency rates and command-class mix |
@@ -887,11 +921,8 @@ and live threads carry the same value as `repoKey`.
 `from=` / `to=` are epoch milliseconds and scope a request to one clicked bar, which is how the
 charts drill down: clicking a month asks for its weeks, a week for its days, a day for its hours.
 An hour is as fine as the drill goes — clicking one filters rather than opening a further level.
-(`slot`, the 5-minute bucket, still backs the live Hour view.) Below a day the buckets are keyed
-by the time each *command* ran rather than by session start, which holds for the whole history:
-the sources keep per-command timestamps for the life of each transcript. A source that only kept
-a recent window would make older ranges fall back to session start and report
-`byCommandTime: false`.
+(`slot`, the 5-minute bucket, still backs the live Hour view.) Sub-day Trends responses set `byRequestTime` and use request timestamps for usage
+and command timestamps for tool activity.
 
 ## Trademarks
 

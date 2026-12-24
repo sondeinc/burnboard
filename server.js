@@ -61,7 +61,10 @@ const IDLE_MS = require('./lib/ui/spin-activity').DEFAULT_ACTIVE_MINUTES * 60 * 
 const createCodexSource = require('./lib/sources/codex');
 const createClaudeSource = require('./lib/sources/claude');
 const { tallyStats } = require('./lib/cmdtally');
-const { rateFor, costOf } = require('./lib/pricing');
+const { rateFor } = require('./lib/pricing');
+const { finish, metrics, measure } = require('./lib/accounting');
+const { costReport, trendCost, trendAmount } = require('./lib/cost-report');
+const { usageReport } = require('./lib/usage-report');
 const { matchesModelFilter, modelGroups, vendorForRecord, vendorFromFilter } = require('./lib/model-facets');
 const { modelSlices, modelsForRecord, sliceRecordByModel } = require('./lib/model-usage');
 const { generateFixPrompt } = require('./lib/fix-prompt');
@@ -87,6 +90,11 @@ const SOURCE_BY_ID = new Map(SOURCES.map((s) => [s.id, s]));
 // cache: filePath -> { offset, remainder, mtimeMs, size, summary }
 const cache = new Map();
 
+function newSummary(file, source) {
+  const cached = rollupCache?.sessions.get(source.fileId(file));
+  return source.emptySummary(file, cached?.excluded);
+}
+
 function refreshFile(filePath, source) {
   let st;
   try { st = fs.statSync(filePath); } catch (_) { cache.delete(filePath); return null; }
@@ -96,7 +104,7 @@ function refreshFile(filePath, source) {
     return ent.summary;
   }
   if (!ent || st.size < ent.offset) {
-    ent = { offset: 0, remainder: '', summary: source.emptySummary(filePath) };
+    ent = { offset: 0, remainder: '', summary: newSummary(filePath, source) };
   }
   const fd = fs.openSync(filePath, 'r');
   try {
@@ -233,6 +241,7 @@ function lineageOf(parentId) {
 }
 
 function decorate(sum, full) {
+  finish(sum);
   const age = Date.now() - (sum.mtimeMs || 0);
   const cmds = full ? buildCommands(sum) : null;
   const src = SOURCE_BY_ID.get(sum.source);
@@ -293,12 +302,12 @@ function decorate(sum, full) {
     commands: cmds ? cmds.slice(-150) : undefined,
     turns: cmds && !cmds.length ? buildTurns(sum).slice(-150) : undefined,
     // whole-session, not just the 300 commands the ring buffer still holds
-    commandStats: cmds ? tallyStats(sum).map((g) => ({ ...g, cost: costOf(g.cls, rate) })) : undefined,
-    // token counts split by billing class, and what they cost at this model's
-    // rates — null rate means the model isn't in the table, and the UI says so
+    commandStats: cmds ? tallyStats(sum) : undefined,
     tokenClasses: sum.tokClasses,
     rate,
-    cost: costOf(sum.tokClasses, rate),
+    billing: sum.billing,
+    reported: sum.reported || null,
+    cost: sum.billing.requests > sum.billing.unpriced ? sum.billing.cost : null,
   };
 }
 
@@ -356,7 +365,7 @@ function timeline(uuid) {
   if (!found) return null;
   const { fp, source } = found;
 
-  const sum = source.emptySummary(fp);
+  const sum = newSummary(fp, source);
   const events = [];
   const raw = fs.readFileSync(fp, 'utf8').split('\n');
   for (const line of raw) {
@@ -379,7 +388,7 @@ let building = false;
 let rollupReady = false;
 let buildProgress = { done: 0, total: 0 };
 
-const ROLLUP_VERSION = 23;   // bump to force a full re-scan when the parser changes
+const ROLLUP_VERSION = 28;   // bump to force a full re-scan when the parser changes
 const rollupStore = require('./lib/rollup-cache')({ root: path.join(__dirname, '.cache'),
   version: ROLLUP_VERSION, policy: TEXT_TOKEN_POLICY });
 function loadRollupCache() {
@@ -392,6 +401,7 @@ async function refreshRollups() {
   building = true;
   try {
     const files = allSessionFiles();
+    const passes = new Map(SOURCES.map(s => [s, s.createRollupPass?.()]));
     buildProgress = { done: 0, total: files.length };
     const live = new Set();
     let changed = 0;
@@ -400,8 +410,11 @@ async function refreshRollups() {
       const id = source.fileId(fp);
       live.add(id);
       const ex = rollupCache.sessions.get(id);
-      if (!ex || ex.mtime !== st.mtimeMs || ex.size !== st.size) {
-        const record = await source.scanSession(fp, st);
+      const cached = ex && ex.mtime === st.mtimeMs && ex.size === st.size ? ex : null;
+      const pass = passes.get(source);
+      const record = pass ? await pass(fp, st, cached) : cached || await source.scanSession(fp, st);
+      if (record !== ex) {
+        if (record.excluded?.length || ex?.excluded?.length) cache.delete(fp);
         rollupCache.sessions.set(id, record);
         rollupStore.set(id, record);
         if (++changed % 100 === 0) console.log(`  rollups: scanned ${changed}/${files.length}…`);
@@ -491,7 +504,7 @@ function seedRange(period, from, to) {
 }
 
 // distinct model / effort values for the filter dropdowns
-function rollupFacets() {
+function rollupFacets(includeReported = false) {
   const models = new Set(), efforts = new Set(), repos = new Set();
   for (const r of rollupCache.sessions.values()) {
     for (const model of modelsForRecord(r)) models.add(model);
@@ -502,6 +515,16 @@ function rollupFacets() {
   }
   const order = { minimal: 0, low: 1, medium: 2, high: 3, xhigh: 4 };
   const groupedModels = modelGroups(rollupCache.sessions.values(), SOURCES);
+  if (includeReported) {
+    const claude = groupedModels.find(group => group.id === 'claude');
+    for (const r of rollupCache.sessions.values()) {
+      for (const name of Object.keys(r.reported?.models || {})) {
+        models.add(name);
+        if (!claude.models.includes(name)) claude.models.push(name);
+      }
+    }
+    claude.models.sort();
+  }
   return {
     models: [...models].sort(),
     modelGroups: groupedModels,
@@ -574,11 +597,11 @@ const forgetRepoKeys = () => { repoKeyMemo.clear(); repoAlias = null; };
 
 // Filter helper shared by trends / economy / commandTrend. `source` is the
 // public query parameter for compatibility; its value is a canonical vendor.
-function pickSessions(includeSub, model, effort, source, repo) {
+function pickSessions(includeSub, model, effort, source, repo, includeReported = false) {
   const records = [...rollupCache.sessions.values()].filter((r) =>
     r.startedAt
     && (includeSub || !r.isSubagent)
-    && matchesModelFilter(r, model)
+    && (matchesModelFilter(r, model) || (includeReported && Object.hasOwn(r.reported?.models || {}, model)))
     && (!effort || r.effort === effort)
     && (!source || vendorForRecord(r) === source)
     && (!repo || repoKeyOf(r) === repo));
@@ -624,114 +647,94 @@ function hourWindowBuckets() {
 const seedBuckets = (period, from, to) => new Set(
   period === 'hour' ? hourWindowBuckets() : seedRange(period, from, to));
 
-// Bucketing a session's whole total at its start time is useless below a day —
-// an hour of work would be one bar an hour ago. Here each command lands in the
-// slot it actually ran in. The per-request token breakdown (in/cached/out) is
-// only known per session, so it is left out.
-function cmdTimeTrends(recs, period, from, to) {
-  const buckets = seedBuckets(period, from, to);
-  const totals = {};
-  const cmdMap = new Map();
-  const promptMap = new Map();
-  const seenInBucket = {};
-  const sessionIds = new Set();
-  for (const [r, c] of rangeCommands(recs, null, from, to)) {
-    const b = bucketKey(period, c.t);
-    buckets.add(b);
-    const T = totals[b] || (totals[b] = { tokens: 0, sessions: 0, commands: 0 });
-    T.tokens += c.k; T.commands++;
-    const seen = seenInBucket[b] || (seenInBucket[b] = new Set());
-    if (!seen.has(r.id)) { seen.add(r.id); T.sessions++; }
-    sessionIds.add(r.id);
-
-    const g = cmdMap.get(c.b) || (cmdMap.set(c.b, { base: c.b, total: 0, count: 0, per: {} }).get(c.b));
-    g.total += c.k; g.count++;
-    const pc = g.per[b] || (g.per[b] = { tokens: 0, count: 0 });
-    pc.tokens += c.k; pc.count++;
-
-    if (r.prompt) {
-      const key = r.prompt.toLowerCase().slice(0, 120);
-      const pg = promptMap.get(key)
-        || (promptMap.set(key, { prompt: r.prompt, project: r.project, total: 0, count: 0, ids: new Set(), per: {} }).get(key));
-      pg.total += c.k;
-      pg.ids.add(r.id); pg.count = pg.ids.size;
-      if (!pg.project && r.project) pg.project = r.project;
-      const pb = pg.per[b] || (pg.per[b] = { tokens: 0, count: 0 });
-      pb.tokens += c.k; pb.count++;
+// Sub-day charts use the actual request time for context, even when the
+// session started earlier. Command shares keep their own invocation times.
+function* trendSlices(records, period, from, to, timed) {
+  for (const r of records) {
+    if (!timed) {
+      const start = Date.parse(r.startedAt);
+      if (from == null || (start >= from && start < to)) yield [r, bucketKey(period, r.startedAt), r];
+      continue;
     }
+    const slots = new Map();
+    function slot(at) {
+      const key = bucketKey(period, at);
+      if (!slots.has(key)) slots.set(key, { billing: metrics(), cmds: [],
+        totals: { billed: 0, input: 0, cached: 0, output: 0, reasoning: 0 } });
+      return slots.get(key);
+    }
+    for (const point of r.requestUsage || []) {
+      if (!(point.at >= from && point.at < to)) continue;
+      const { billing, totals } = slot(point.at);
+      measure(billing, point);
+      totals.billed += point.tokens;
+      totals.input += point.cls.i + point.cls.cc;
+      totals.cached += point.cls.cr;
+      totals.output += point.cls.o;
+      totals.reasoning += point.reasoning;
+    }
+    for (const [, c] of rangeCommands([r], null, from, to)) {
+      slot(c.t).cmds.push({ base: c.b, tokens: c.k, count: 1, cost: { total: c.usd }, unpriced: c.usd == null ? 1 : 0 });
+    }
+    for (const [key, data] of slots) yield [r, key, data];
   }
-  const grand = Object.values(totals).reduce((a, t) => {
-    for (const k of Object.keys(t)) a[k] = (a[k] || 0) + t[k];
-    return a;
-  }, {});
-  grand.sessions = sessionIds.size;
-  return {
-    period,
-    byCommandTime: true,
-    building: !rollupReady,
-    progress: buildProgress,
-    buckets: [...buckets].sort(),
-    totals,
-    grand,
-    byCommand: [...cmdMap.values()].sort((a, b) => b.total - a.total),
-    byPrompt: [...promptMap.values()].map(({ ids, ...p }) => p).sort((a, b) => b.total - a.total).slice(0, 400),
-    sessions: sessionIds.size,
-    facets: rollupFacets(),
-  };
 }
 
 function trends(period, includeSub, model, effort, source, from, to, repo) {
-  let recs = windowSessions(pickSessions(includeSub, model, effort, source, repo), period);
-  if (CMD_TIME_PERIODS.has(period) && hasCmdTimes(from)) {
-    const lo = from == null ? Date.now() - HOUR_WINDOW_MS : from;
-    return cmdTimeTrends(recs, period, lo, to == null ? Infinity : to);
-  }
-  if (from != null) recs = recs.filter((r) => {
-    const t = Date.parse(r.startedAt);
-    return t >= from && t < to;
-  });
+  const recs = pickSessions(includeSub, model, effort, source, repo);
+  const timed = CMD_TIME_PERIODS.has(period) && hasCmdTimes(from);
+  const lo = timed && from == null ? Date.now() - HOUR_WINDOW_MS : from;
+  const sessions = new Set();
   const buckets = seedBuckets(period, from, to);
   const totals = {};
   const cmdMap = new Map();
   const promptMap = new Map();
-  for (const r of recs) {
-    const billed = r.totals.billed || r.totals.total;
-    const b = bucketKey(period, r.startedAt);
+  for (const [r, b, slice] of trendSlices(recs, period, lo, to ?? Infinity, timed)) {
+    const billed = slice.totals.billed;
+    sessions.add(r.id);
     buckets.add(b);
     const T = totals[b] || (totals[b] = { tokens: 0, sessions: 0, commands: 0, input: 0, output: 0, cached: 0, reasoning: 0 });
     T.tokens += billed; T.sessions++;
-    T.input += r.totals.input; T.output += r.totals.output;
-    T.cached += r.totals.cached; T.reasoning += r.totals.reasoning;
-    for (const c of r.cmds) {
+    trendCost(T, slice.billing);
+    T.input += slice.totals.input; T.output += slice.totals.output;
+    T.cached += slice.totals.cached; T.reasoning += slice.totals.reasoning;
+    for (const c of slice.cmds) {
       T.commands += c.count;
       const g = cmdMap.get(c.base) || (cmdMap.set(c.base, { base: c.base, total: 0, count: 0, per: {} }).get(c.base));
       g.total += c.tokens; g.count += c.count;
       const pc = g.per[b] || (g.per[b] = { tokens: 0, count: 0 });
       pc.tokens += c.tokens; pc.count += c.count;
+      trendAmount(c.cost.total, c.unpriced, g, pc);
     }
-    if (r.prompt) {
-      const key = r.prompt.toLowerCase().slice(0, 120);
-      const g = promptMap.get(key) || (promptMap.set(key, { prompt: r.prompt, project: r.project, total: 0, count: 0, per: {} }).get(key));
-      g.total += billed; g.count += 1;
+    if (r.prompt && slice.billing.requests) {
+      const key = r.prompt.toLowerCase();
+      const g = promptMap.get(key) || (promptMap.set(key, { prompt: r.prompt, project: r.project, ids: new Set(), total: 0, count: 0, per: {} }).get(key));
+      g.total += billed; g.ids.add(r.id); g.count = g.ids.size;
       if (!g.project && r.project) g.project = r.project;
       const pc = g.per[b] || (g.per[b] = { tokens: 0, count: 0 });
       pc.tokens += billed; pc.count += 1;
+      trendCost(g, slice.billing); trendCost(pc, slice.billing);
+      for (const cell of [g, pc]) {
+        cell.cached = (cell.cached || 0) + slice.totals.cached;
+        cell.output = (cell.output || 0) + slice.totals.output;
+      }
     }
   }
   const grand = Object.values(totals).reduce((a, t) => {
     for (const k of Object.keys(t)) a[k] = (a[k] || 0) + t[k];
     return a;
   }, {});
+  grand.sessions = sessions.size;
   return {
-    period,
+    period, byRequestTime: timed,
     building: !rollupReady,
     progress: buildProgress,
     buckets: [...buckets].sort(),
     totals,
     grand,
     byCommand: [...cmdMap.values()].sort((a, b) => b.total - a.total),
-    byPrompt: [...promptMap.values()].sort((a, b) => b.total - a.total).slice(0, 400),
-    sessions: recs.length,
+    byPrompt: [...promptMap.values()].map(({ ids, ...g }) => g).sort((a, b) => b.total - a.total),
+    sessions: sessions.size,
     facets: rollupFacets(),
   };
 }
@@ -996,10 +999,7 @@ function commandTrend(base, period, includeSub, model, effort, source, from, to,
   const pollMap = new Map();
   const isPoll = ['write_stdin', 'wait', 'wait_agent', 'exec_command'].includes(base);
   let totals = { outTokens: 0, calls: 0, truncated: 0, delta: 0, sessions: 0 };
-  // Cost has to be priced per session, not once at the end: this window mixes
-  // models, and an hour of Haiku next to an hour of Opus has no single rate.
-  // Sessions on models missing from the table are counted in `unpriced` so the
-  // UI can say the total is partial rather than quietly under-reporting.
+  // The stored shares already reflect each request's model and context size.
   const cls = { i: 0, cc: 0, o: 0 };
   const cost = { i: 0, cc: 0, o: 0, total: 0 };
   const priced = { sessions: 0, unpriced: 0, models: new Set() };
@@ -1011,20 +1011,22 @@ function commandTrend(base, period, includeSub, model, effort, source, from, to,
     const b = bucketKey(period, r.startedAt);
     buckets.add(b);
     totals.sessions++;
+    const calls = dc?.count ?? g?.calls ?? 0;
+    bump('calls', b, calls);
+    totals.calls += calls;
     if (g) {
-      bump('outTokens', b, g.tokens); bump('calls', b, g.calls); bump('truncated', b, g.truncated);
-      totals.outTokens += g.tokens; totals.calls += g.calls; totals.truncated += g.truncated;
+      bump('outTokens', b, g.tokens); bump('truncated', b, g.truncated);
+      totals.outTokens += g.tokens; totals.truncated += g.truncated;
     }
     if (dc) { bump('delta', b, dc.tokens); totals.delta += dc.tokens; }
     if (dc && dc.cls) {
       cls.i += dc.cls.i || 0; cls.cc += dc.cls.cc || 0; cls.o += dc.cls.o || 0;
-      const rate = rateFor(r.model);
-      if (!rate) priced.unpriced++;
-      else {
-        priced.sessions++; priced.models.add(rate.id);
-        const c = costOf(dc.cls, rate);
-        cost.i += c.i; cost.cc += c.cc; cost.o += c.o; cost.total += c.total;
-        bump('cost', b, c.total);
+      if (dc.unpriced) priced.unpriced++;
+      if (dc.cost && dc.count > (dc.unpriced || 0)) {
+        priced.sessions++;
+        for (const m of dc.pricedModels || []) priced.models.add(m);
+        for (const key of Object.keys(cost)) cost[key] += dc.cost[key];
+        bump('cost', b, dc.cost.total);
       }
     }
 
@@ -1049,13 +1051,11 @@ function commandTrend(base, period, includeSub, model, effort, source, from, to,
   // expensive *compared to what you otherwise run*.
   const peers = [];
   for (const r of recs) {
-    const rate = rateFor(r.model);
-    if (!rate) continue;
     for (const c of r.cmds || []) {
-      if (!c.cls || !c.count) continue;
+      if (!c.cost || c.count <= (c.unpriced || 0)) continue;
       const p = peers.find((x) => x.base === c.base) || (peers.push({ base: c.base, cost: 0, calls: 0 }), peers[peers.length - 1]);
-      p.cost += costOf(c.cls, rate).total;
-      p.calls += c.count;
+      p.cost += c.cost.total;
+      p.calls += c.count - (c.unpriced || 0);
     }
   }
   const rated = peers.filter((p) => p.calls && p.cost > 0)
@@ -1991,7 +1991,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const pathn = url.pathname;
 
-  if (['/investigate.js', '/investigate.css', '/flight-recorder.js', '/flight-recorder.css', '/progress.js', '/spin-activity.js', '/spin-help.js'].includes(pathn)) {
+  if (['/usage.js', '/usage.css', '/investigate.js', '/investigate.css', '/flight-recorder.js', '/flight-recorder.css', '/progress.js', '/spin-activity.js', '/spin-help.js'].includes(pathn)) {
     res.writeHead(200, { 'Content-Type': pathn.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
     return fs.createReadStream(path.join(__dirname, 'lib', 'ui', path.basename(pathn)))
       .on('error', () => res.destroy()).pipe(res);
@@ -2057,6 +2057,23 @@ const server = http.createServer((req, res) => {
     ensureRollups();
     if (!rollupReady) return json(res, 200, { building: true, progress: buildProgress });
     return json(res, 200, rollupFacets());
+  }
+
+  if (pathn === '/api/cost') {
+    ensureRollups();
+    if (!rollupReady) return json(res, 200, { building: true, progress: buildProgress });
+    const q = url.searchParams;
+    const group = ['repo', 'session', 'command', 'prompt', 'day'].includes(q.get('group')) ? q.get('group') : 'model';
+    const records = pickSessions(q.get('subagents') === '1', q.get('model') || '', q.get('effort') || '',
+      q.get('source') || '', q.get('repo') || '', true);
+    if (q.get('by') === 'request' || group === 'day') {
+      const data = usageReport(records, group, repoKeyOf, q.get('range'));
+      return json(res, 200, { ...data, facets: rollupFacets(true) });
+    }
+    const days = q.get('range') === '7d' ? 7 : q.get('range') === '30d' ? 30 : 0;
+    const since = Date.now() - days * 864e5;
+    const selected = records.filter(r => !days || Date.parse(r.startedAt) >= since);
+    return json(res, 200, { ...costReport(selected, group, repoKeyOf), facets: rollupFacets(true) });
   }
 
   if (pathn === '/api/trends') {
