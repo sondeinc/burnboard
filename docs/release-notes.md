@@ -10,7 +10,9 @@ compare authorized usage in the dashboard and through read-only MCP tools.
 **Teams** now shows LAN pairing and Internet sharing side by side with diagrams
 and contextual tips. The [Cloudflare Tunnel wizard](cloudflare.md) helps a hub
 owner set up and test remote access. Teammates can join from the dashboard
-with a single-use invitation.
+with a single-use invitation. The wizard shows which Cloudflare permissions to
+select and how they appear on the token review screen. Burnboard automatically
+retries temporary DNS failures when connecting to a public hub.
 
 Local-only dashboards and existing two-workstation pilots keep their current
 settings. Follow the [migration guide](hub.md#migration-and-rollback) to switch.

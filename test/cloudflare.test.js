@@ -53,6 +53,17 @@ test('Cloudflare undoes new resources on a local persistence failure', async () 
   ]);
 });
 
+test('Cloudflare permission errors point to the token review labels without exposing credentials', async () => {
+  const reject = async () => Response.json({ success:false, errors:[{message:args.token}] }, {status:403});
+  await assert.rejects(provision(args,origin,assert.fail,reject), error => {
+    assert.equal(error.status,502);
+    for (const label of ['Cloudflare One Connector: cloudflared Write','DNS Write','Zone Read'])
+      assert.ok(error.message.includes(label));
+    assert.ok(!error.message.includes(args.token));
+    return true;
+  });
+});
+
 const hubTest = Number(process.versions.node.split('.')[0]) >= 24 ? test : test.skip;
 hubTest('a TLS-terminating proxy carries pinned enrollment, upload and revocation without trusting identity headers', async t => {
   const {init,join} = require('../scripts/hub');
@@ -90,11 +101,25 @@ hubTest('a TLS-terminating proxy carries pinned enrollment, upload and revocatio
     launches++;
     return fakeConnector;
   }
-  let offline = false;
-  const connect = url => {
-    if (offline) throw Error('Route offline');
+  // Use the real WebSocket lookup path, but keep the edge and its
+  // certificate on loopback. No test traffic goes to a public resolver.
+  const dns = require('node:dns');
+  const lookup = dns.lookup;
+  let lookups = 0;
+  const failures = [];
+  t.mock.method(dns, 'lookup', (name, options, done) => {
+    if (name !== 'board.example.com') return lookup(name,options,done);
+    lookups++;
+    const code = failures.shift();
+    if (code) return process.nextTick(done, Object.assign(Error(code), { code }));
+    return lookup('127.0.0.1',options,done);
+  });
+  const connect = (url,options) => {
     assert.equal(url,'wss://board.example.com/burnboard/v1');
-    return new WebSocket('wss://127.0.0.1:' + edgePort + '/burnboard/v1', { ca:outer.read('cert.pem') });
+    return new WebSocket('wss://board.example.com:' + edgePort + '/burnboard/v1', {
+      ...options, ca:outer.read('cert.pem'),
+      checkServerIdentity:(_,cert)=>require('node:tls').checkServerIdentity('127.0.0.1',cert),
+    });
   };
   const dependencies = { connect, launch, relayPort };
   let hub = serve(dir, dependencies);
@@ -131,14 +156,28 @@ hubTest('a TLS-terminating proxy carries pinned enrollment, upload and revocatio
   const invite = async () => (await send('/teams',{action:'invite',name:'reader',role:'member'})).invitation;
   assert.ok((await invite()).startsWith('bb1.'));
   assert.equal((await act('test')).checked.ok,true);
-  offline = true;
-  assert.equal((await act('test')).verified,false);
+  lookups = 0;
+  failures.push('ENOTFOUND','EAI_AGAIN','ENOTFOUND','ENOTFOUND');
+  const unavailable = await act('test');
+  assert.equal(unavailable.verified,false);
+  assert.equal(unavailable.checked.dnsFailed,true);
+  assert.equal(lookups,4);
   assert.ok((await invite()).startsWith('bb1.'));
-  offline = false;
+  failures.push('EACCES');
+  assert.equal((await act('test')).checked.dnsFailed,false);
+  assert.equal(lookups,5);
+  failures.push('EAI_AGAIN');
   assert.equal((await act('test')).verified,true);
+  assert.equal(lookups,7);
   const ticket = await invite();
   assert.ok(ticket.startsWith('bb2.'));
+  failures.push('EACCES');
+  await assert.rejects(join(file('reader'),ticket,connect), {code:'EACCES'});
+  assert.deepEqual(fs.readdirSync(file('reader')),[]);
+  lookups = 0;
+  failures.push('ENOTFOUND');
   assert.equal(await join(file('reader'),ticket,connect),'reader');
+  assert.equal(lookups,2);
   const reader = directory(file('reader'));
   const config = JSON.parse(reader.read('spoke.json'));
   const remote = client(reader,config,connect);
@@ -149,18 +188,26 @@ hubTest('a TLS-terminating proxy carries pinned enrollment, upload and revocatio
   // that the full upload reached validation rather than dropping the socket.
   const oversized = require('node:crypto').randomBytes(2300000).toString('base64');
   await assert.rejects(remote('/upload',{extra:oversized}), {status:400});
+  lookups = 0;
   await assert.rejects(client(reader,{...config,ca:outer.read('cert.pem')},connect)('/status'));
+  assert.equal(lookups,1);
   const db = reader.open('spoke.sqlite');
   const snapshot = openSnapshots(db,['reader']);
   const at = Date.now()-1000;
   snapshot.collect('reader',[{id:'one',source:'codex',startedAt:new Date(at).toISOString(),requestUsage:[
     {at,model:'gpt-6.3-astra',tokens:123,cls:{i:123,cc:0,cr:0,o:0}},
   ]}],()=> 'Sonde');
-  await remote('/upload',snapshot.batch('reader',await remote('/known')));
+  const batch = snapshot.batch('reader',await remote('/known'));
+  lookups = 0;
+  failures.push('EAI_AGAIN','ENOTFOUND');
+  await remote('/upload',batch);
+  assert.equal(lookups,3);
   db.close();
   assert.equal((await send('/usage?range=all')).grand.tokens,123);
   await send('/teams',{action:'revoke',name:'reader'});
+  lookups = 0;
   await assert.rejects(remote('/status'),{status:403});
+  assert.equal(lookups,1);
   hub.close();
   await once(hub,'close');
   hub = serve(dir,dependencies);

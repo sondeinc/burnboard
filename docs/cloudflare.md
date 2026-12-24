@@ -64,12 +64,24 @@ Open [Teams](http://localhost:4317/#teams) on that computer and select
 ### Create a new tunnel and DNS record
 
 Use a dedicated subdomain such as **burnboard** under **example.com**.
-Create a [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens)
-with **Cloudflare Tunnel Edit** for the account and **Zone Read** and
-**DNS Edit** for this zone. Paste the token into the local wizard. Choose
-**Create tunnel and DNS**. Burnboard checks for a name conflict, creates a
+
+1. Open [Cloudflare API tokens](https://dash.cloudflare.com/profile/api-tokens),
+   choose **Create token → Start from scratch** and name the token.
+2. Under **Entire Account**, search for `cloudflared`. In **Cloudflare One /
+   Zero Trust**, choose **Cloudflare One Connector: cloudflared → Edit**.
+   Leave **Argo Tunnel (Legacy)** unchecked.
+3. Choose **+ Add policy → Specified Domains**. Select only your domain
+   (for example, **example.com**). Under **DNS & Zones**, select **DNS → Edit**
+   and **Zone → Read**. DNS Edit allows changes to every record in that domain.
+4. Set a short expiration and choose **Review token**. Check for **cloudflared
+   Write**, **DNS Write** and **Zone Read**. DNS Read alone cannot create
+   a record. See Cloudflare’s [permission reference](https://developers.cloudflare.com/fundamentals/api/reference/permissions/).
+5. Choose **Create token**, paste the token in the local Burnboard wizard and
+   select **Create tunnel and DNS**.
+
+Burnboard checks for a name conflict, creates a
 remotely managed tunnel and adds a proxied CNAME. Existing records are kept.
-The API token is used only during setup. Revoke it when finished.
+The API token is used only during setup. Revoke it after verifying the connection.
 
 ### Connect an existing dedicated tunnel
 
@@ -113,7 +125,12 @@ compare **Usage & cost → Shared usage**. Reports use the hub's time zone.
 - **Startup** — Run the same hub command under your service manager with
   absolute paths, a fixed working directory and time zone. An enabled connector
   starts with the hub. Configure each workstation to start its own spoke.
-- **Test fails** — Wait for DNS, then retry. Check the token, route and
+- **Hostname lookup fails** — When connecting to the public hub, Burnboard
+  retries temporary DNS errors up to three times before sending any data.
+  This covers verification, enrollment, sync and reports. If the hostname
+  still fails to resolve, check the DNS record, wait a minute and try again.
+  A failed lookup leaves the invitation unused until it expires.
+- **Other connection failures** — Check the connector token, route and
   [outbound connectivity](https://developers.cloudflare.com/tunnel/get-started/)
   on port 7844 from the hub. The workstations and the hub test need outbound
   HTTPS and [WebSockets](https://developers.cloudflare.com/network/websockets/)
