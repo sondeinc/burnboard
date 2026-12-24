@@ -193,7 +193,7 @@ hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin ad
     });
     const get = async route => (await fetch(base+'/api/pilot'+route)).json();
     assert.equal((await get('')).join,true);
-    for (const guide of ['cloudflare','team-pilot']) {
+    for (const guide of ['cloudflare','hub','team-pilot']) {
       const response = await fetch(base+'/guides/'+guide+'.md');
       assert.ok((await response.text()).startsWith('# '));
     }

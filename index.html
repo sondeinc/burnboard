@@ -684,34 +684,36 @@
       <div class="share-options">
         <article class="ta-panel share-card" id="lanOption">
           <div class="share-eyebrow">LAN · Local network <span hidden>Current setup</span></div>
-          <h4>Pair two computers <button data-tip="pair"></button></h4>
-          <p>For two machines you trust on the same private network.</p>
+          <h4>Private team hub <button data-tip="lan"></button></h4>
+          <p>For workstations on the same private network.</p>
           <div class="share-diagram" data-map="lan"></div>
-          <dl><dt>Data</dt><dd>Each computer keeps both usage histories.</dd>
-            <dt>Access</dt><dd>Both see all shared usage. Each manages its own teams and budgets.</dd>
-            <dt>Requires</dt><dd>A private network and a one-time exchange of public certificates.</dd></dl>
-          <button data-plan="lanSteps" aria-controls="lanSteps" aria-expanded="false">Pairing instructions</button>
+          <dl><dt>Data</dt><dd>Workstations send usage to the hub and receive reports directly.</dd>
+            <dt>Access</dt><dd>The hub manages team membership, roles and budgets.</dd>
+            <dt>Requires</dt><dd>One online hub with a stable private IP address. No Cloudflare account needed.</dd></dl>
+          <div class="share-actions">
+            <button data-plan="lanSteps" aria-controls="lanSteps" aria-expanded="false">Set up a LAN hub</button>
+            <button data-plan="joinSteps" aria-controls="joinSteps" aria-expanded="false">Join a team</button>
+          </div>
         </article>
         <article class="ta-panel share-card" id="wanOption">
           <div class="share-eyebrow">WAN · Internet <span hidden>Current setup</span></div>
-          <h4>Connect a team hub <button data-tip="wan"></button></h4>
+          <h4>Team hub via Cloudflare <button data-tip="wan"></button></h4>
           <p>For teammates in different places who need shared reports.</p>
           <div class="share-diagram" data-map="wan"></div>
-          <dl><dt>Data</dt><dd>Each workstation uploads its usage to one hub. The hub returns reports.</dd>
+          <dl><dt>Data</dt><dd>Cloudflare relays traffic through one tunnel to the hub.</dd>
             <dt>Access</dt><dd>The hub manages team membership, roles and budgets.</dd>
             <dt>Requires</dt><dd>An online hub and a Cloudflare domain. Teammates only need Burnboard.</dd></dl>
           <div class="share-actions">
-            <button data-plan="hostSteps" aria-controls="hostSteps" aria-expanded="false">Set up a hub</button>
+            <button data-plan="hostSteps" aria-controls="hostSteps" aria-expanded="false">Set up a WAN hub</button>
             <button data-plan="joinSteps" aria-controls="joinSteps" aria-expanded="false">Join a team</button>
           </div>
         </article>
       </div>
       <div class="share-steps ta-panel" id="lanSteps" hidden tabindex="-1">
-        <h4>LAN · Set up both computers</h4>
-        <ol><li>Choose a computer to listen for connections. Give each machine a different short name.</li>
-          <li>Follow the <a href="/guides/team-pilot.md" target="_blank" rel="noreferrer">pairing guide ↗</a> to create a private folder and certificates on each computer. Exchange only the public certificates.</li>
-          <li>Start both dashboards with the paired configuration. Check that both workstations say <b>Fresh</b> in Teams.</li></ol>
-        <pre>node server.js --pilot "$HOME/.local/state/burnboard/pilot"</pre>
+        <h4>LAN · Set up one private hub</h4>
+        <ol><li>Choose a computer that stays online. Give it a stable private IP address and restrict access to the intended workstations.</li>
+          <li>Use the <a href="/guides/hub.md" target="_blank" rel="noreferrer">private hub guide ↗</a> to initialize and start the hub, then invite the first administrator.</li>
+          <li>On the administrator’s workstation, join the hub and open <b>Teams → Invite workstation</b>. Give each spoke its own invitation and assign it to a team.</li></ol>
       </div>
       <div class="share-steps ta-panel" id="hostSteps" hidden tabindex="-1">
         <h4>WAN · On the computer that stays online</h4>
@@ -723,12 +725,25 @@
         <a href="/guides/cloudflare.md" target="_blank" rel="noreferrer">Open setup and recovery guide ↗</a>
       </div>
       <div class="share-steps ta-panel" id="joinSteps" hidden tabindex="-1">
-        <h4>WAN · On a teammate’s workstation</h4>
+        <h4>Join a LAN or WAN hub</h4>
         <p>Ask your administrator for an invitation. Use Node 24 or later and OpenSSL. Start Burnboard in workstation mode with a new private folder.</p>
         <pre>node server.js --spoke "$HOME/.local/state/burnboard/spoke"</pre>
         <p>Go to <b>Teams → Join a team</b>. Check the destination and approve sharing. No Cloudflare account or connector is needed here.</p>
       </div>
-      <p class="share-privacy"><b>In both modes</b> Prompts, commands, paths and credentials stay local. <button data-tip="privacy"></button></p>
+      <article class="ta-panel" id="pairOption">
+        <div class="share-eyebrow">LAN · Peer to peer <span hidden>Current setup</span></div>
+        <h4>Pair two trusted computers <button data-tip="pair"></button></h4>
+        <p>Each computer keeps both histories and manages its own teams and budgets. No hub is required.</p>
+        <button data-plan="pairSteps" aria-controls="pairSteps" aria-expanded="false">Pairing instructions</button>
+      </article>
+      <div class="share-steps ta-panel" id="pairSteps" hidden tabindex="-1">
+        <h4>LAN · Set up both computers</h4>
+        <ol><li>Choose a computer to listen for connections. Give each machine a different short name.</li>
+          <li>Follow the <a href="/guides/team-pilot.md" target="_blank" rel="noreferrer">pairing guide ↗</a> to create a private folder and certificates on each computer. Exchange only the public certificates.</li>
+          <li>Start both dashboards with the paired configuration. Check that both workstations say <b>Fresh</b> in Teams.</li></ol>
+        <pre>node server.js --pilot "$HOME/.local/state/burnboard/pilot"</pre>
+      </div>
+      <p class="share-privacy"><b>Privacy</b> Prompts, commands, paths and credentials stay local. <button data-tip="privacy"></button></p>
     </section>
     <form class="ta-panel cf-form" id="joinSpoke" hidden>
       <h3>Join a team <button data-tip="join"></button></h3>

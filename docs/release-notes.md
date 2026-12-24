@@ -7,8 +7,9 @@ private service. Administrators can invite and revoke devices, assign roles and
 manage teams centrally. Managers can set budgets for their teams. Members can
 compare authorized usage in the dashboard and through read-only MCP tools.
 
-**Teams** now shows LAN pairing and Internet sharing side by side with diagrams
-and contextual tips. The [Cloudflare Tunnel wizard](cloudflare.md) helps a hub
+**Teams** shows how workstations reach a private hub over the LAN or connect
+through Cloudflare over the Internet. Direct pairing has separate instructions
+for two trusted computers. The [Cloudflare Tunnel wizard](cloudflare.md) helps a hub
 owner set up and test remote access. Teammates can join from the dashboard
 with a single-use invitation. The wizard shows which Cloudflare permissions to
 select and how they appear on the token review screen. Burnboard automatically

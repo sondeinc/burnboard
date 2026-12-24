@@ -2047,7 +2047,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const pathn = url.pathname;
 
-  if (['/guides/cloudflare.md', '/guides/team-pilot.md'].includes(pathn)) {
+  if (['/guides/cloudflare.md', '/guides/hub.md', '/guides/team-pilot.md'].includes(pathn)) {
     res.writeHead(200, {'Content-Type':'text/plain; charset=utf-8','X-Content-Type-Options':'nosniff'});
     return fs.createReadStream(path.join(__dirname,'docs',path.basename(pathn)))
       .on('error', () => res.destroy()).pipe(res);

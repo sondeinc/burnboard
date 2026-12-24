@@ -70,7 +70,7 @@ Choose **Compare teams** in History, Trends, Agents or Economy to open a shared 
 
 ## Teams console
 
-Open [Teams](http://localhost:4317/#teams) on the workstation you use for administration. Choose **Sharing setup** to compare LAN pairing with the [Internet hub](cloudflare.md). Anyone who can use that local dashboard can manage its reporting teams. A team is a saved selection of existing workstation and repository labels. It grants no permissions and provides no separation between users.
+Open [Teams](http://localhost:4317/#teams) on the workstation you use for administration. Choose **Sharing setup** to compare pairing with a [private LAN hub](hub.md) or [Internet hub](cloudflare.md). Anyone who can use that local dashboard can manage its reporting teams. A team is a saved selection of existing workstation and repository labels. It grants no permissions and provides no separation between users.
 
 1. Select **New team**, give it a unique name and choose one or both workstations. Select at least one of **Sonde**, **Burnboard** or **Other**. **Other** always includes all unnamed repositories.
 2. Optionally set a USD budget. The dashboard shows the last 30 local calendar days including today, all providers and subagents. Choose a warning threshold from 1% to 99% (default 80%). Indicators turn amber at the threshold or a projected crossing and red when spending reaches the budget. They use estimated list prices. Unpriced requests make the estimate a lower bound. No usage is blocked.
