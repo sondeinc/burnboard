@@ -5,17 +5,19 @@ as the hub. The owner needs a domain with active Cloudflare DNS. Teammates
 need only Burnboard and a private invitation.
 
 ```text
-LAN   Computer A  ◄────── usage ──────►  Computer B
-      Both keep a copy. Each manages its own reporting groups.
+LAN   Spoke A ───┐
+      Spoke B ───┼─── Private hub
+      Spoke C ───┘
 
-WAN   Workstations ──► Cloudflare ──► connector ──► team hub
-           ▲                                          │
-           └──────── authorized reports ───────────────┘
-      One hub stores usage and applies team permissions.
+WAN   Spoke A ───┐
+      Spoke B ───┼─── Cloudflare ─── Tunnel ─── Team hub
+      Spoke C ───┘
 ```
 
-For two computers you own on one network, use [LAN pairing](team-pilot.md).
-For a team on a private network, you can [run a hub directly](hub.md).
+Each workstation is a spoke. The hub stores shared usage and controls access
+to reports. On a private network, [connect directly to the hub](hub.md).
+Two trusted computers can also [pair without a hub](team-pilot.md).
+
 Open **Teams** to compare setups. Select **Sharing setup** if already connected.
 The circled **i** buttons explain each choice. Press Escape to dismiss a tip.
 

@@ -142,7 +142,9 @@ body:has(#tab-teams:not([hidden])) #srcSeg { display:none }
 .share-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }
 .share-card, .share-steps { padding:22px; --route:var(--accent) }
 .share-card { display:flex; flex-direction:column; align-items:start }
-#lanOption { --route:var(--green) }
+#lanOption, #pairOption, .share-diagram[data-map="direct"] { --route:var(--green) }
+#pairOption { padding:16px 22px; margin-top:18px }
+#pairOption p { color:var(--dim); margin:6px 0 12px; line-height:1.5 }
 .share-current { border-color:var(--route) }
 .share-eyebrow { color:var(--route); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; display:flex; width:100%; justify-content:space-between; gap:6px; flex-wrap:wrap }
 #tab-teams .share-eyebrow span { text-transform:none; letter-spacing:0; font-size:12px; color:var(--fg) }
@@ -150,10 +152,10 @@ body:has(#tab-teams:not([hidden])) #srcSeg { display:none }
 .share-diagram { width:100%; background:var(--bg); border-radius:8px; margin:0 auto; color:var(--route,var(--accent)) }
 .share-diagram svg { display:block; width:100%; max-width:440px; margin:auto; stroke:currentColor; stroke-width:2.2; stroke-linejoin:round; stroke-linecap:round; fill:var(--bg) }
 .share-diagram text { fill:var(--fg); text-anchor:middle; font-size:15px; stroke:none; font-weight:500 }
-.share-diagram path+text, .share-diagram path+text+text { fill:currentColor; font-size:14px }
+.share-diagram svg > text { fill:currentColor; font-size:14px }
 .share-diagram path { fill:none }
 #cfWizard .share-diagram { margin-top:12px }
-#cfWizard .share-diagram svg { max-width:355px }
+#cfWizard .share-diagram svg { max-width:325px }
 #cfWizard #cfTokenLabel { display:inline }
 #sharingGuide dl { display:grid; grid-template-columns:78px auto; gap:12px; margin:18px 0 22px; line-height:1.45 }
 #sharingGuide dd { margin:0 }
