@@ -30,7 +30,10 @@ function argVal(name, def) {
 }
 // Sharing requires an explicit, private configuration directory.
 const pilotDir = argVal('--pilot', null);
-const pilot = pilotDir ? require('./lib/pilot/sync').start(pilotDir) : null;
+const spokeDir = argVal('--spoke', null);
+if (pilotDir && spokeDir) throw Error('Choose either --pilot or --spoke.');
+const pilot = spokeDir ? require('./lib/hub/spoke').start(spokeDir)
+  : pilotDir ? require('./lib/pilot/sync').start(pilotDir) : null;
 const PORT = parseInt(argVal('--port', process.env.PORT || '4317'), 10);
 // Spin watch setup check: printed after the startup banner (see
 // lib/spin-setup.js). --spin-check-only prints it and exits, non-zero when
@@ -1997,14 +2000,16 @@ async function teamsApi(req, res, url) {
       req.headers['sec-fetch-site'] === 'cross-site' ||
       (req.method !== 'GET' && req.headers.origin !== 'http://' + host))
     return json(res, 403, { error: 'Open Teams on the local dashboard.' });
-  if (req.method === 'GET' && url.searchParams.has('list')) return json(res, 200, pilot.list());
-  if (req.method === 'GET' && url.searchParams.has('alerts')) return json(res, 200, pilot.alerts());
+  if (req.method === 'GET' && url.searchParams.has('list')) return json(res, 200, await pilot.list());
+  if (req.method === 'GET' && url.searchParams.has('alerts')) return json(res, 200, await pilot.alerts());
   if (req.method === 'POST') {
     if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
       return json(res, 415, { error: 'JSON required.' });
-    await pilot.administer(await readJsonBody(req, 8192));
+    const result = await pilot.administer(await readJsonBody(req, 8192));
+    // Return a one-time invitation directly. Do not lose it to a failed refresh.
+    if (result?.invitation) return json(res, 200, result);
   } else if (req.method !== 'GET') return json(res, 405, { error: 'Use GET or POST.' });
-  json(res, 200, pilot.dashboard());
+  json(res, 200, await pilot.dashboard());
 }
 
 function json(res, code, obj) {
@@ -2099,10 +2104,15 @@ const server = http.createServer((req, res) => {
     if (req.method !== 'GET' || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
         (req.headers.origin && req.headers.origin !== 'http://' + host) ||
         req.headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { error: 'Local only' });
-    if (pathn === '/api/pilot') return json(res, 200, { enabled: true, ...pilot.status() });
-    if (!rollupReady) return json(res, 200, { building: true, progress: buildProgress });
-    try { return json(res, 200, pilot.query(url.searchParams)); }
-    catch { return json(res, 400, { error: 'Invalid pilot query' }); }
+    if (!pilot.hub && pathn === '/api/pilot/usage' && !rollupReady)
+      return json(res, 200, { building: true, progress: buildProgress });
+    const status = pathn === '/api/pilot';
+    Promise.resolve().then(() => status ? pilot.status() : pilot.query(url.searchParams))
+      .then(data => json(res, 200, status ? { enabled:true, ...data } : data))
+      .catch(e => json(res, e.status || (pilot.hub ? 503 : 400), {
+        hub:!!pilot.hub, error:pilot.hub ? 'Hub unavailable or access denied.' : 'Invalid pilot query',
+      }));
+    return;
   }
 
   if (pathn === '/api/cost') {

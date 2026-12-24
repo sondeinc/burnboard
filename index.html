@@ -688,13 +688,35 @@
       <div class="ta-head">
         <h3>Workstations</h3>
         <span id="teamSyncState"></span>
+        <button id="hubInvite" hidden>Invite workstation</button>
         <button id="teamPause" hidden></button>
         <button id="teamSync" hidden>Sync now</button>
       </div>
+      <div id="hubPending" hidden></div>
       <div id="teamStations"></div>
       <p id="teamSyncNote" class="ta-note"></p>
       <details class="ta-panel"><summary>Recent changes on this workstation</summary><div id="teamHistory"></div></details>
     </div>
+    <dialog id="hubEnrollment" aria-labelledby="hubTitle">
+      <h2 id="hubTitle">Invite workstation</h2>
+      <form id="hubForm">
+        <p class="ta-note">Use a short alias visible to teammates. A replacement for a revoked device inherits its history and team memberships.</p>
+        <label>Workstation<input name="station" type="text" placeholder="e.g. studio-linux" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" autocomplete="off"></label>
+        <label>Access<select name="access">
+          <option value="member">Member · View assigned teams</option>
+          <option value="manager">Manager · Also manage their budgets</option>
+          <option value="admin">Admin · All usage, teams and devices</option>
+        </select></label>
+        <p class="ta-note">The invitation expires in 15 minutes. A new invitation for this name cancels the previous one.</p>
+        <p id="hubError" role="alert"></p>
+        <div class="ta-actions"><button type="button" id="hubCancel">Cancel</button><button class="ta-primary">Create invitation</button></div>
+      </form>
+      <div id="hubTicket" hidden>
+        <p class="ta-note">Send this single-use code privately to the workstation owner. It will only be shown once. Use the join command in the hub guide, then add the enrolled workstation to a team.</p>
+        <textarea readonly rows="4" aria-label="Invitation code" spellcheck="false"></textarea>
+        <div class="ta-actions"><button id="hubCopy">Copy invitation</button><button class="ta-primary" id="hubDone">Done</button></div>
+      </div>
+    </dialog>
     <dialog id="teamEditor" aria-labelledby="teamTitle">
       <form id="teamForm">
         <h2 id="teamTitle">New team</h2>

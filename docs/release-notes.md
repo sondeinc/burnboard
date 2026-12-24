@@ -1,5 +1,15 @@
 # Burnboard release notes
 
+## Unreleased · Shared team hub
+
+The optional [team hub](hub.md) lets workstations contribute usage to a single
+private service. Administrators can invite and revoke devices, assign roles and
+manage teams centrally. Managers can set budgets for their teams. Members can
+compare authorized usage in the dashboard and through read-only MCP tools.
+
+Local-only dashboards and existing two-workstation pilots keep their current
+settings. Follow the [migration guide](hub.md#migration-and-rollback) to switch.
+
 ## December 23, 2026 · Live monitoring and team spending
 
 ### See which threads need attention
