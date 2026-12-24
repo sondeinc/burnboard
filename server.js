@@ -31,9 +31,11 @@ function argVal(name, def) {
 // Sharing requires an explicit, private configuration directory.
 const pilotDir = argVal('--pilot', null);
 const spokeDir = argVal('--spoke', null);
-if (pilotDir && spokeDir) throw Error('Choose either --pilot or --spoke.');
-const pilot = spokeDir ? require('./lib/hub/spoke').start(spokeDir)
-  : pilotDir ? require('./lib/pilot/sync').start(pilotDir) : null;
+const hubDir = argVal('--hub', null);
+if ([pilotDir, spokeDir, hubDir].filter(Boolean).length > 1)
+  throw Error('Choose one sharing mode: --pilot, --hub or --spoke.');
+let pilot = pilotDir ? require('./lib/pilot/sync').start(pilotDir) : null;
+if (spokeDir && fs.existsSync(path.join(spokeDir,'spoke.json'))) pilot = require('./lib/hub/spoke').start(spokeDir);
 const PORT = parseInt(argVal('--port', process.env.PORT || '4317'), 10);
 // Spin watch setup check: printed after the startup banner (see
 // lib/spin-setup.js). --spin-check-only prints it and exits, non-zero when
@@ -1994,12 +1996,29 @@ async function spinApi(req, res, url) {
 // Administrative writes are accepted only from the dashboard's own origin.
 // No administration routes are registered on the peer listener.
 async function teamsApi(req, res, url) {
-  if (!pilot) return json(res, 404, { error: 'Team sharing is disabled.' });
   const host = req.headers.host;
   if (!investigationRequestAllowed(req) || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
       req.headers['sec-fetch-site'] === 'cross-site' ||
       (req.method !== 'GET' && req.headers.origin !== 'http://' + host))
     return json(res, 403, { error: 'Open Teams on the local dashboard.' });
+  if (url.pathname === '/api/sharing') {
+    if (req.method !== 'POST' || !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
+      return json(res, 405, { error:'Use a JSON POST.' });
+    const cmd = await readJsonBody(req, 12288);
+    if (pilot?.setup) return json(res, 200, await pilot.setup(cmd));
+    if (!pilot && spokeDir && cmd.action === 'join' && typeof cmd.invitation === 'string') {
+      try {
+        await require('./scripts/hub').join(spokeDir, cmd.invitation.trim());
+      } catch {
+        return json(res, 400, {error:'Check the invitation, connection, OpenSSL and empty spoke directory. Expired codes need a new invitation.'});
+      }
+      pilot = require('./lib/hub/spoke').start(spokeDir);
+      startCollector();
+      return json(res, 200, {joined:true});
+    }
+    return json(res, 403, {error:'Use the hub host to configure sharing.'});
+  }
+  if (!pilot) return json(res, 404, { error: 'Team sharing is disabled.' });
   if (req.method === 'GET' && url.searchParams.has('list')) return json(res, 200, await pilot.list());
   if (req.method === 'GET' && url.searchParams.has('alerts')) return json(res, 200, await pilot.alerts());
   if (req.method === 'POST') {
@@ -2019,10 +2038,19 @@ function json(res, code, obj) {
 }
 
 const server = http.createServer((req, res) => {
+  // A mistakenly configured Cloudflare origin must never serve the local UI.
+  if ((hubDir || spokeDir) && (req.headers['cf-ray'] || req.headers['cf-connecting-ip'] ||
+      !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')))
+    return json(res, 403, { error:'Open the local dashboard directly.' });
   const url = new URL(req.url, 'http://localhost');
   const pathn = url.pathname;
 
-  if (['/teams.js', '/teams.css', '/compare.js', '/usage.js', '/usage.css', '/investigate.js', '/investigate.css', '/flight-recorder.js', '/flight-recorder.css', '/progress.js', '/spin-activity.js', '/spin-help.js'].includes(pathn)) {
+  if (['/guides/cloudflare.md', '/guides/team-pilot.md'].includes(pathn)) {
+    res.writeHead(200, {'Content-Type':'text/plain; charset=utf-8','X-Content-Type-Options':'nosniff'});
+    return fs.createReadStream(path.join(__dirname,'docs',path.basename(pathn)))
+      .on('error', () => res.destroy()).pipe(res);
+  }
+  if (['/sharing-guide.js','/sharing.js', '/teams.js', '/teams.css', '/compare.js', '/usage.js', '/usage.css', '/investigate.js', '/investigate.css', '/flight-recorder.js', '/flight-recorder.css', '/progress.js', '/spin-activity.js', '/spin-help.js'].includes(pathn)) {
     res.writeHead(200, { 'Content-Type': pathn.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
     return fs.createReadStream(path.join(__dirname, 'lib', 'ui', path.basename(pathn)))
       .on('error', () => res.destroy()).pipe(res);
@@ -2047,7 +2075,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathn === '/' || pathn === '/index.html') {
-    if (pilot) res.setHeader('X-Frame-Options', 'DENY');
+    if (pilot || spokeDir) res.setHeader('X-Frame-Options', 'DENY');
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(readIndex());
     return;
@@ -2091,15 +2119,15 @@ const server = http.createServer((req, res) => {
     return json(res, 200, rollupFacets());
   }
 
-  if (pathn === '/api/pilot/teams') {
+  if (pathn === '/api/pilot/teams' || pathn === '/api/sharing') {
     teamsApi(req, res, url).catch(error => {
-      if (!res.destroyed) json(res, error.status || 500, { error: error.status ? error.message : 'Team settings unavailable.' });
+      if (!res.destroyed) json(res, error.status || 500, { error: error.status ? error.message : pathn === '/api/sharing' ? 'Setup failed. Check network access and hub permissions.' : 'Team settings unavailable.' });
     });
     return;
   }
 
   if (pathn === '/api/pilot' || pathn === '/api/pilot/usage') {
-    if (!pilot) return json(res, 200, { enabled: false });
+    if (!pilot) return json(res, 200, { enabled: false, join:!!spokeDir });
     const host = req.headers.host;
     if (req.method !== 'GET' || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
         (req.headers.origin && req.headers.origin !== 'http://' + host) ||
@@ -2108,7 +2136,7 @@ const server = http.createServer((req, res) => {
       return json(res, 200, { building: true, progress: buildProgress });
     const status = pathn === '/api/pilot';
     Promise.resolve().then(() => status ? pilot.status() : pilot.query(url.searchParams))
-      .then(data => json(res, 200, status ? { enabled:true, ...data } : data))
+      .then(data => json(res, 200, status ? { enabled:true, operator:!!pilot.setup && data.role === 'admin', ...data } : data))
       .catch(e => json(res, e.status || (pilot.hub ? 503 : 400), {
         hub:!!pilot.hub, error:pilot.hub ? 'Hub unavailable or access denied.' : 'Invalid pilot query',
       }));
@@ -2266,17 +2294,28 @@ server.on('error', (err) => {
   throw err;
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  if (pilot) {
-    // Work even when no browser is connected. Never sync a partial scan.
-    const tick = async () => {
-      if (building) return;
-      try { await refreshRollups(); await pilot.sync(); }
-      catch (e) { console.error('Pilot refresh failed', e.code || 'scan error'); }
-    };
-    setInterval(tick, 60000).unref();
-    tick();
+function startCollector() {
+  // Work even when no browser is connected. Never sync a partial scan.
+  const tick = async () => {
+    if (building) return;
+    try { await refreshRollups(); await pilot.sync(); }
+    catch (e) { console.error('Pilot refresh failed', e.code || 'scan error'); }
+  };
+  setInterval(tick, 60000).unref();
+  tick();
+}
+
+async function boot() {
+  if (hubDir) {
+    process.once('SIGINT', () => process.exit(130));
+    process.once('SIGTERM', () => process.exit(143));
+    pilot = await require('./lib/hub/setup').host(path.resolve(hubDir));
   }
+  server.listen(PORT, '127.0.0.1', started);
+}
+boot().catch(err => { console.error('Could not start Burnboard:', err.message); process.exit(1); });
+function started() {
+  if (pilot) startCollector();
   console.log(`burnboard`);
   for (const s of SOURCES) {
     console.log(`  ${s.label} → ${s.root}  [${s.rootWhy}]`);
@@ -2300,4 +2339,4 @@ server.listen(PORT, '127.0.0.1', () => {
     // install or repair the hook. The server is already serving meanwhile.
     if (SPIN_CHECK) require('./lib/spin-setup').startup().catch(() => {});
   }, 0);
-});
+}

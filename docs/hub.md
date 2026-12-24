@@ -17,7 +17,10 @@ Workstation C ───┘                       Usage snapshots, teams and budg
 Anyone able to use its loopback dashboard or read its private key can exercise
 its role. Keep the dashboard on loopback and protect the OS account. Run a
 separate hub and state directory per organization. There is no SSO, per-browser
-login, tenant partition within a hub or public internet deployment support.
+login or tenant partition within a hub. Keep the direct listener private.
+For Internet access use the [Cloudflare Tunnel wizard](cloudflare.md).
+It starts a local hub and administrator dashboard together and collects the
+host’s usage. The instructions below run a standalone private hub.
 
 ## What is shared
 

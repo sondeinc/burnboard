@@ -24,15 +24,17 @@ function init(dir, host, port = 44319) {
   const state = identity(dir, host);
   state.write('hub.json', JSON.stringify({ host, port }));
 }
-async function join(dir, invitation) {
-  if (!invitation.startsWith('bb1.')) throw Error('Expected a Burnboard invitation on stdin.');
-  const { host, port, ca, code } = JSON.parse(Buffer.from(invitation.slice(4),'base64url'));
+async function join(dir, invitation, connect) {
+  const remote = invitation.startsWith('bb2.');
+  if (!remote && !invitation.startsWith('bb1.')) throw Error('Expected a Burnboard invitation on stdin.');
+  const { host, port, ca, code, tunnel } = JSON.parse(Buffer.from(invitation.slice(4),'base64url'));
   const address = { host, port, ca };
+  if (remote) address.tunnel = require('../lib/hub/relay').hostname(tunnel);
   endpoint(address);
   const state = identity(dir);
   let name;
   try {
-    ({ name } = await client(state, address)('/enroll', { code }));
+    ({ name } = await client(state, address, connect)('/enroll', { code }));
   } catch (e) {
     // Only these two files were generated in a new, empty directory.
     for (const file of ['key.pem','cert.pem']) fs.unlinkSync(path.join(dir,file));
@@ -46,6 +48,8 @@ async function main([action, dir, arg, extra]) {
   if (!dir) throw Error('Usage: node scripts/hub.js init|serve|invite|join|revoke DIR ...');
   if (action === 'init') return init(dir, arg, extra === undefined ? undefined : Number(extra));
   if (action === 'serve') {
+    process.once('SIGINT', () => process.exit(130));
+    process.once('SIGTERM', () => process.exit(143));
     const server = serve(dir);
     server.on('listening', () => console.log('Burnboard hub listening on port', server.address().port));
     return;

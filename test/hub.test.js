@@ -171,11 +171,10 @@ hubTest('hub scopes totals, filters, comparisons, budgets and health to actual t
 });
 
 hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin administration', async t => {
-  const { at, admin, enroll } = await fixture(t);
+  const { at, admin } = await fixture(t);
   await upload(admin,record('one','Sonde',31));
-  await enroll('reader');
-  await team(admin,'Engineering',['alpha','reader'],['Sonde']);
-  for (const name of ['server.js','lib','index.html']) fs.cpSync(path.join(root,name),at(name),{recursive:true});
+  const { invitation } = await admin.administer({ action:'invite', name:'reader', role:'member' });
+  for (const name of ['server.js','lib','index.html','scripts/hub.js','docs']) fs.cpSync(path.join(root,name),at(name),{recursive:true});
   fs.symlinkSync(path.join(root,'node_modules'),at('node_modules'),'junction');
   fs.mkdirSync(at('codex/sessions'),{recursive:true});
   fs.mkdirSync(at('claude/projects'),{recursive:true});
@@ -193,7 +192,22 @@ hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin ad
       child.once('exit',()=>reject(Error(logs)));
     });
     const get = async route => (await fetch(base+'/api/pilot'+route)).json();
+    assert.equal((await get('')).join,true);
+    for (const guide of ['cloudflare','team-pilot']) {
+      const response = await fetch(base+'/guides/'+guide+'.md');
+      assert.ok((await response.text()).startsWith('# '));
+    }
+    const accept = origin => fetch(base+'/api/sharing',{method:'POST',
+      headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify({action:'join',invitation})});
+    assert.equal((await accept('https://example.org')).status,403);
+    assert.equal((await accept(base)).status,200);
+    assert.equal((await accept(base)).status,403);
+    await team(admin,'Engineering',['alpha','reader'],['Sonde']);
     assert.equal((await get('')).hub,true);
+    const sharing = await fetch(base+'/api/sharing',{ method:'POST', headers:{
+      Origin:base,'Content-Type':'application/json'}, body:JSON.stringify({action:'status'}) });
+    assert.equal(sharing.status,403);
+    assert.equal((await fetch(base+'/', { headers:{ 'cf-ray':'test' } })).status,403);
     assert.equal((await get('/teams?list=1'))[0].name,'Engineering');
     assert.equal((await get('/usage?group=station')).grand.tokens,31);
     const post = origin => fetch(base+'/api/pilot/teams',{method:'POST',
