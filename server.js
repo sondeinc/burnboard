@@ -1988,6 +1988,24 @@ async function spinApi(req, res, url) {
   return json(res, 404, { error: 'Unknown spin route' });
 }
 
+// Administrative writes are accepted only from the dashboard's own origin.
+// No administration routes are registered on the peer listener.
+async function teamsApi(req, res, url) {
+  if (!pilot) return json(res, 404, { error: 'Team sharing is disabled.' });
+  const host = req.headers.host;
+  if (!investigationRequestAllowed(req) || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
+      req.headers['sec-fetch-site'] === 'cross-site' ||
+      (req.method !== 'GET' && req.headers.origin !== 'http://' + host))
+    return json(res, 403, { error: 'Open Teams on the local dashboard.' });
+  if (req.method === 'GET' && url.searchParams.has('list')) return json(res, 200, pilot.list());
+  if (req.method === 'POST') {
+    if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
+      return json(res, 415, { error: 'JSON required.' });
+    await pilot.administer(await readJsonBody(req, 8192));
+  } else if (req.method !== 'GET') return json(res, 405, { error: 'Use GET or POST.' });
+  json(res, 200, pilot.dashboard());
+}
+
 function json(res, code, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -1998,7 +2016,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const pathn = url.pathname;
 
-  if (['/usage.js', '/usage.css', '/investigate.js', '/investigate.css', '/flight-recorder.js', '/flight-recorder.css', '/progress.js', '/spin-activity.js', '/spin-help.js'].includes(pathn)) {
+  if (['/teams.js', '/teams.css', '/usage.js', '/usage.css', '/investigate.js', '/investigate.css', '/flight-recorder.js', '/flight-recorder.css', '/progress.js', '/spin-activity.js', '/spin-help.js'].includes(pathn)) {
     res.writeHead(200, { 'Content-Type': pathn.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
     return fs.createReadStream(path.join(__dirname, 'lib', 'ui', path.basename(pathn)))
       .on('error', () => res.destroy()).pipe(res);
@@ -2023,6 +2041,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathn === '/' || pathn === '/index.html') {
+    if (pilot) res.setHeader('X-Frame-Options', 'DENY');
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(readIndex());
     return;
@@ -2064,6 +2083,13 @@ const server = http.createServer((req, res) => {
     ensureRollups();
     if (!rollupReady) return json(res, 200, { building: true, progress: buildProgress });
     return json(res, 200, rollupFacets());
+  }
+
+  if (pathn === '/api/pilot/teams') {
+    teamsApi(req, res, url).catch(error => {
+      if (!res.destroyed) json(res, error.status || 500, { error: error.status ? error.message : 'Team settings unavailable.' });
+    });
+    return;
   }
 
   if (pathn === '/api/pilot' || pathn === '/api/pilot/usage') {

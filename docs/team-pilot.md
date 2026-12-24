@@ -56,6 +56,19 @@ node server.js --pilot "$HOME/.local/state/burnboard/pilot" --port 4317
 
 Open [combined Usage](http://localhost:4317/#usage?scope=team) and select Workstation. Shared views include subagents by default. For reconciliation use All time with subagents on, compare each station to its local view, then check the combined totals and duplicates. Refresh after the next exchange. The UI also refreshes every minute while visible. A stale or missing station makes the report incomplete.
 
+## Teams console
+
+Open [Teams](http://localhost:4317/#teams) on the workstation you use for administration. The tab appears when the pilot is enabled. Anyone who can use that local dashboard can manage its reporting teams. A team is a saved selection of existing workstation and repository labels. It grants no permissions and provides no separation between users.
+
+1. Select **New team**, give it a unique name and choose one or both workstations. Select at least one of **Sonde**, **Burnboard** or **Other**. **Other** always includes all unnamed repositories.
+2. Optionally set a USD budget. The dashboard shows the last 30 local calendar days including today, all providers and subagents. Budget indicators turn amber at 80% and red at 100%. They use estimated list prices. Unpriced requests make the estimate a lower bound. No usage is blocked.
+3. Open a team name to inspect the matching scope in **Usage**. Each daily bar represents token volume within its own row. Combined totals deduplicate before applying scopes. A request can appear in two overlapping teams but contributes once to the combined figure.
+4. Choose **Edit** to change membership, rename or delete a team. Changes apply to historical reports immediately. Deleting a team keeps the underlying usage records. Refresh if another tab saved changes first.
+
+Settings and the last 20 changes, including deleted team names, stay in the local pilot SQLite database. They do not travel to the peer or MCP. Each dashboard can hold up to 50 reporting teams. Use one workstation as the source of your reporting definitions. Membership changes never change which records are collected or sent.
+
+The console refreshes every minute while visible. Check the last scan and receipt times, three-minute freshness warnings, excluded duplicate count and certificate dates. Certificate warnings start 30 days before expiry. The connecting workstation also has **Sync now** to exchange the latest complete snapshots and **Pause sync** to stop exchanges until resumed. A pause survives restarting that service. Both machines continue collecting locally. Resume to reconcile the pending changes. Pausing does not revoke trust or delete history. For enrollment, retirement or renewal use the setup and operations instructions in this guide.
+
 ## Read-only MCP
 
 The optional stdio server uses the local aggregate endpoints. Install its dependencies separately. The normal dashboard does not require the SDK.

@@ -8,7 +8,7 @@ and [Claude Code](https://claude.com/claude-code), side by side.**
 
 burnboard tails the JSONL session transcripts both tools write locally — Codex to
 `~/.codex/sessions/`, Claude Code to `~/.claude/projects/` — and turns them into a local web
-dashboard. By default, usage stays on this machine. The optional [two-workstation pilot](docs/team-pilot.md) shares restricted usage records between a trusted pair and offers read-only MCP reports. One required dependency
+dashboard. By default, usage stays on this machine. The optional [two-workstation pilot](docs/team-pilot.md) shares restricted usage records between a trusted pair and offers read-only MCP reports. Its [Teams console](docs/team-pilot.md#teams-console) groups workstations and repositories, tracks budgets and monitors sync health. One required dependency
 for local MessagePack caching; an optional tokenizer for offline text counts.
 
 Every view carries an **All agents / Codex / Claude Code** toggle and its own **repository picker**:

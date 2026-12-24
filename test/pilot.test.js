@@ -103,3 +103,69 @@ pilot('two pinned peers backfill, recover from disconnect and keep private route
   await exchange(a,options);
   assert.equal(b.query(query()).grand.tokens,300);
 });
+
+pilot('local reporting teams survive restarts and match Usage without inflating combined totals', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'bb-teams-'));
+  const file = path.join(dir, 'usage.sqlite');
+  let a = open(file,'a','b');
+  const b = open(':memory:','b','a');
+  t.after(() => { a.close(); b.close(); fs.rmSync(dir,{recursive:true,force:true}); });
+  const shared = { ...session('copied'), repo:'Sonde' };
+  const child = { ...session('two','claude',200), repo:'Burnboard', isSubagent:true };
+  const old = session('old');
+  old.requestUsage[0].at -= 40 * 86400000;
+  const unknown = session('unknown');
+  unknown.requestUsage[0].model = 'unknown';
+  collect(a,[shared,old]);
+  collect(b,[shared,child,unknown]);
+  a.accept(b.batch([]));
+  const team = { name:'Private Group', stations:['a','b'], repos:['Sonde','Burnboard'], budget: 99.99 };
+  const change = (action, args) => a.admin.change({ action, revision:a.admin.config().revision, ...args });
+  change('create',{team});
+  change('create',{team:{...team,name:'Peer',stations:['b'],repos:['Other','Burnboard']}});
+  const d = a.dashboard();
+  const [first, second] = d.teams;
+  assert.equal(d.all.tokens,400);
+  assert.equal(d.all.unpriced,1);
+  assert.equal(d.duplicates,1);
+  assert.equal(first.usage.tokens,300);
+  assert.equal(second.usage.tokens,300);
+  assert.equal(second.usage.unpriced,1);
+  assert.equal(first.usage.daily.reduce((n,v)=>n+v,0),300);
+  const report = a.query(query({team:first.id, range:'30d'}));
+  assert.equal(report.grand.tokens,first.usage.tokens);
+  assert.equal(report.grand.cost.total,first.usage.usd);
+  assert.deepEqual(report.facets.repos,team.repos);
+  assert.equal(a.query(query({team:first.id,source:'claude'})).grand.tokens,200);
+  assert.equal(a.query(query({team:first.id,subagents:0})).grand.tokens,100);
+  assert.equal(a.query(query({team:second.id,station:'a'})).grand.tokens,0);
+  assert(!JSON.stringify([a.batch([]),a.status(),report]).includes(team.name));
+  a.close();
+  a = open(file,'a','b');
+  assert.deepEqual(a.dashboard().teams, d.teams);
+  change('edit',{id:first.id,team:{...team,stations:['a'],budget:null}});
+  assert.equal(a.dashboard().teams[0].usage.tokens,100);
+  change('delete',{id:first.id});
+  assert.throws(()=>a.query(query({team:first.id})),/Unknown team/);
+  assert.equal(a.dashboard().all.tokens,400);
+  assert.equal(a.dashboard().history[0].action,'delete');
+  assert.equal(b.dashboard().teams.length,0);
+});
+
+pilot('team administration rejects stale changes, malformed settings and unknown scope values', t => {
+  const a = open(':memory:','a','b');
+  t.after(()=>a.close());
+  const team = {name:'Private', stations:['a'],repos:['Sonde'],budget:null};
+  const create = {action:'create',team,revision:0};
+  for (const patch of [{stations:[]},{stations:['c']},{repos:['Sonde','Sonde']},{repos:['secret']},
+    {repo:'Sonde'},{budget:-2},{budget:0.009},{budget:'5'},{name:''},{name:'bad\nname'}])
+    assert.throws(()=>a.admin.change({...create,team:{...team,...patch}}));
+  a.admin.change(create);
+  assert.throws(()=>a.admin.change(create),{status:409});
+  assert.throws(()=>a.admin.change({...create,revision:1,team:{...team,name:' private '}}),/already/);
+  assert.throws(()=>a.admin.change({action:'pause',revision:1,host:'localhost'}));
+  assert.throws(()=>a.admin.change({action:'delete',revision:1,id:'not-a-team'}));
+  assert.equal(a.admin.config().revision,1);
+  assert.equal(a.admin.config().paused,false);
+  assert.throws(()=>a.query(query({team:''})));
+});
