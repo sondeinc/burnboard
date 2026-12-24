@@ -98,3 +98,5 @@ body:has(#tab-teams:not([hidden])) #srcSeg { display:none }
   #tab-teams>.ta-head>div { width:100% }
   #teamEditor { padding:16px; box-sizing:border-box }
 }
+.ta-compare a { display:inline-block; margin-right:8px; font-size:12px; }
+.ta-compare:empty { display:none; }

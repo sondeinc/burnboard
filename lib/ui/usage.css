@@ -66,3 +66,47 @@
 #pilotStatus { display:flex; gap:6px 20px; flex-wrap:wrap; padding:9px 12px; background:var(--panel); border-radius:6px; color:var(--dim); font-size:12px; }
 #pilotStatus b { color:var(--fg); margin-right:5px; }
 #pilotStatus .stale, #pilotStatus .stale b { color:var(--yellow); }
+
+/* Shared comparison picker and the matching line keys in both tables. */
+.compare-open, #comparePicker summary { font-size:13px; color:var(--accent); text-transform:none; letter-spacing:0; font-weight:500; cursor:pointer; }
+.compare-open { float:right; margin-left:14px; }
+#compareBar, #compareChips, .compare-head, #compareChoices label, #compareChips button { display:flex; align-items:center; gap:8px; }
+#compareBar, #compareChips { flex-wrap:wrap; }
+#compareBar { margin:12px 0; font-size:13px; }
+#comparePicker { position:relative; }
+#comparePicker summary { list-style:none; padding:6px 10px; border:1px solid var(--accent); border-radius:6px; }
+#comparePicker[open] summary, #comparePicker summary:hover { background:var(--panel); }
+.compare-menu { position:absolute; z-index:10; top:calc(100% + 6px); left:0; width:min(680px, 86vw); max-height:60vh; overflow:auto; padding:16px; background:var(--panel); border:1px solid var(--border); border-radius:10px; box-shadow:0 14px 36px #0004; }
+.compare-head button, #compareExit { margin-left:auto; white-space:nowrap; }
+#compareChoices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; margin:14px 0; padding:12px 0; border-block:1px solid var(--border); }
+#compareChoices .compare-head { min-height:30px; margin-bottom:6px; flex-wrap:wrap; }
+#compareChoices button { border:0; background:none; color:var(--accent); padding:4px 0; font-size:12px; }
+#compareChoices label { padding:6px 0; overflow-wrap:anywhere; cursor:pointer; }
+#compareChoices input { accent-color:var(--accent); flex-shrink:0; }
+#compareChips button { max-width:100%; overflow-wrap:anywhere; white-space:normal; }
+#compareChips i, .compare-column i, .compare-stats i { display:inline-block; flex-shrink:0; background:var(--line); width:9px; height:9px; border-radius:50%; }
+.compare-column i, .compare-stats i { margin-right:6px; }
+.compare-stats { overflow:auto; }
+.compare-stats table { white-space:nowrap; }
+.compare-stats td:first-child, #costRows .compare-column { white-space:normal; overflow-wrap:anywhere; min-width:115px; max-width:230px; }
+.u-line { margin-top:12px; overflow-wrap:anywhere; }
+.u-line>div { margin-bottom:0; }
+#usageTip { width:290px; z-index:2; overflow-wrap:anywhere; }
+#usageTip b { white-space:nowrap; }
+#costGroup { flex-wrap:wrap; }
+#pilotScope { max-width:100%; }
+@media(max-width:760px) {
+  #compareChoices { grid-template-columns:1fr; gap:8px; }
+  .compare-menu { width:min(400px, 84vw); }
+  #compareChips { max-width:100%; }
+  #compareExit { margin-left:0; }
+  .compare-open { margin-bottom:6px; }
+}
+#compareChips button, #compareDone, #compareMeasure {
+  font:inherit; color:var(--fg); background:var(--panel); border:1px solid var(--border);
+  border-radius:6px; padding:6px 9px; cursor:pointer;
+}
+#compareChips button:hover, #compareDone:hover, #compareMeasure:hover { border-color:var(--accent); }
+#compareDone { background:var(--accent); color:var(--on-accent); }
+#compareMeasure { font-size:13px; margin-left:5px; }
+.u-line:hover, .u-line:focus { color:var(--fg); }

@@ -649,6 +649,7 @@
       <div id="teamSummary"></div>
       <div id="budgetAlerts" role="status" hidden></div>
       <div class="ta-head"><h3>Reporting teams</h3><span>Last 30 days · All providers · Includes subagents</span>
+        <a id="teamsCompare">Compare teams →</a>
         <select id="teamMetric" aria-label="Team chart metric" hidden><option value="cost">Daily spend</option><option value="tokens">Daily tokens</option></select>
       </div>
       <div id="teamRows" class="ta-panel"></div>
@@ -683,7 +684,7 @@
   </section>
   <section id="tab-usage" hidden>
     <div class="cost-controls">
-      <h2>Usage <small id="scopeLabel">· Local</small></h2>
+      <h2><span id="usageTitle">Usage</span> <small id="scopeLabel">· Local</small></h2>
       <select id="pilotScope" aria-label="Workstation scope" hidden><option value="">Local</option><option value="team">Both workstations</option></select>
       <span class="seg" id="costRange" role="group" aria-label="Request date range">
         <button data-range="24h">Past 24h</button><button data-range="7d">7 days</button><button data-range="30d" class="on">30 days</button><button data-range="90d">90 days</button><button data-range="all">All time</button>
@@ -702,6 +703,18 @@
         <label><input type="checkbox" id="costSub"> Include subagents</label>
         <a id="usageExplore" href="#trends" title="Open Trends with the same filters and its own time scale">Explore in Trends →</a>
       </div>
+      <div id="compareBar" hidden>
+        <details id="comparePicker">
+          <summary>Compare teams</summary>
+          <div class="compare-menu">
+            <div class="compare-head"><b>Add to chart</b><small>Up to 8 lines</small><button id="compareDone">Done</button></div>
+            <div id="compareChoices"></div>
+            <small id="compareHint"></small>
+          </div>
+        </details>
+        <div id="compareChips"></div>
+        <a id="compareExit" hidden></a>
+      </div>
       <div id="pilotStatus" hidden></div>
       <div id="usageStatus" role="status"></div>
       <div id="usageReport" hidden>
@@ -709,7 +722,8 @@
         <div class="cost-controls">
           <h3>Breakdown</h3>
           <span class="seg" id="costGroup">
-            <button data-group="model" class="on">Model</button><button data-group="day">Day</button><button data-group="repo">Repository</button><button data-group="station" hidden>Workstation</button><button data-group="session">Session</button><button data-group="prompt">Prompt</button><button data-group="command">Command</button>
+            <button data-group="model" class="on">Model</button><button data-group="day">Day</button><button data-group="repo">Repository</button><button data-group="station" hidden>Workstation</button>
+            <button data-group="provider" hidden>Provider</button><button data-group="level" hidden>Agent level</button><button data-group="effort" hidden>Effort</button><button data-group="session">Session</button><button data-group="prompt">Prompt</button><button data-group="command">Command</button>
           </span>
           <input type="search" id="costSearch" placeholder="Filter rows…" aria-label="Filter usage rows">
           <select id="costSort" aria-label="Rank by">
@@ -762,6 +776,7 @@
 <div id="overlay"><div id="detail"><span class="close" onclick="closeDetail()">×</span><div id="detailBody"></div></div></div>
 <div id="tip" hidden></div>
 
+<script src="/compare.js"></script>
 <script src="/usage.js"></script>
 <script src="/teams.js"></script>
 <script src="/progress.js"></script>
@@ -3555,9 +3570,17 @@ function showTab(name, restoreInvestigation = true) {
   name = name.split('?')[0];
   if (name === 'cost') name = 'usage';
   if (!TABS.includes(name)) name = 'running';
+  const comparison = window.BurnboardCompare?.active(name);
   curTab = name;
   for (const t of TABS) $('#tab-' + t).hidden = t !== name;
   [...$('#tabs').children].forEach(a => a.classList.toggle('on', a.dataset.tab === name));
+  if (comparison) {
+    $('#tab-' + name).hidden = name !== 'usage';
+    $('#tab-usage').hidden = false;
+    usageView.open(mode);
+    return;
+  }
+  if (name !== 'usage') usageView?.leave();
   if (name === 'history' && !histAll.length) loadHistory();
   if (name === 'trends' && !trendData) loadTrends();
   if (name === 'teams') teamsView?.open();
@@ -3592,10 +3615,10 @@ $('#srcSeg').addEventListener('click', (e) => {
     }
     trModel = $('#trModel').value;
   }
-  if (curTab === 'trends') loadTrends();
-  if (curTab === 'usage') usageView?.load();
-  if (curTab === 'agents') loadAgents();
-  if (curTab === 'economy') loadEconomy();
+  if (!$('#tab-usage').hidden) usageView?.load();
+  else if (curTab === 'trends') loadTrends();
+  else if (curTab === 'agents') loadAgents();
+  else if (curTab === 'economy') loadEconomy();
   trendData = null; ecoData = null;   // force a refetch when those tabs open
 });
 
@@ -3648,7 +3671,7 @@ const flightRecorderUI = BurnboardFlightRecorder.mount($('#attention'), $('#work
 const spinBadge = BurnboardFlightRecorder.mountSpinBadge($('#spinBadge'));
 connect();
 showTab(location.hash.slice(1) || 'running');
-setInterval(() => { if (curTab === 'history') loadHistory(); }, 60000);
+setInterval(() => { if (!$('#tab-history').hidden) loadHistory(); }, 60000);
 </script>
 </body>
 </html>

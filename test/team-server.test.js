@@ -73,7 +73,8 @@ test('only local dashboard writes can change settings, pause exchanges and resum
   assert.equal((await post(create)).status,200);
   assert.equal((await post(create)).status,409);
   assert.equal((await get()).teams.length,1);
-  assert.equal((await (await fetch(base+route+'?list=1')).json())[0].name,'Internal');
+  const listing=await (await fetch(base+route+'?list=1')).json();
+  assert.deepEqual(listing,[{id:listing[0].id,name:'Internal',stations:['a'],repos:['Other']}]);
   for(let i=0;i<100 && !(await get()).stations[1].received;i++) await new Promise(r=>setTimeout(r,30));
   const initial=await get();
   assert.ok(initial.stations[1].received);
@@ -100,6 +101,14 @@ test('only local dashboard writes can change settings, pause exchanges and resum
   assert.equal((await post({action:'edit',revision:3,id,team})).status,200);
   assert.deepEqual(await alerts(), {count:1,reached:true});
   assert.equal((await get()).teams[0].forecast.alert,'reached');
+  const compare = base+'/api/pilot/usage?compare=team:'+id+'&compare=station:b&compare=repo:Other';
+  assert.equal((await fetch(compare,{headers:{Origin:'http://example.org'}})).status,403);
+  assert.equal((await fetch(compare+'&compare=repo:unknown')).status,400);
+  const result=await (await fetch(compare)).json();
+  assert.equal(result.grand.tokens,100000);
+  assert.deepEqual(result.comparisons.map(line=>line.grand.tokens),[100000,100000,100000]);
+  assert.deepEqual(result.comparisons.map(line=>line.label),['Internal','b','Other']);
+  assert.ok(!JSON.stringify(result).includes('warningPercent'));
   assert.equal((await post({action:'edit',revision:4,id,team:{...team,budget:null}})).status,200);
   assert.deepEqual(await alerts(), {count:0,reached:false});
   assert.equal(peer.dashboard().teams.length,0);
