@@ -13,6 +13,7 @@ function render(info) {
   function select(id) {
     if (id === '#joinSpoke [data-map]') return maps[3];
     if (!nodes.has(id)) nodes.set(id, {
+      replaceChildren() { this.innerHTML = ''; },
       classList:{ add: name => { if (name === 'share-current') current = id; } },
       querySelectorAll:()=>[], querySelector:()=>({}),
     });
@@ -20,9 +21,10 @@ function render(info) {
   }
   const window = {};
   const script = fs.readFileSync(path.resolve(__dirname,'../lib/ui/sharing-guide.js'),'utf8');
-  new Function('window','document','$',script)(window,document,select);
+  new Function('window','document','$','esc',script)(window,document,select,
+    value => String(value).replaceAll('<','&lt;').replaceAll('>','&gt;'));
   window.BurnboardGuide.mount(info);
-  return {current,maps,guide:window.BurnboardGuide};
+  return {current,maps,guide:window.BurnboardGuide,figure:select('#sharingNetwork')};
 }
 
 test('sharing distinguishes paired computers, direct LAN spokes and Cloudflare spokes', () => {
@@ -47,4 +49,44 @@ test('sharing distinguishes paired computers, direct LAN spokes and Cloudflare s
   assert.ok(!join.innerHTML.includes('Cloudflare'));
   guide.joinMap(false);
   assert.ok(join.innerHTML.includes('Cloudflare'));
+});
+
+test('sharing setup shows the actual hub, its own spoke and the current workstation', () => {
+  const info = {enabled:true,hub:true,role:'admin',local:'desk',hubName:'studio',hubEndpoint:'192.168.1.42:44319',
+    stations:[
+      {name:'studio',route:'host',scanned:1,stale:false},
+      {name:'desk',route:'lan',scanned:1,stale:true},
+      {name:'retired',revoked:1},
+    ]};
+  const {guide,figure} = render(info);
+  guide.network(info);
+  const html = figure.innerHTML;
+  assert.ok(!figure.hidden);
+  assert.ok(html.includes('<b>Hub</b><strong>studio</strong>'));
+  assert.ok(html.includes(info.hubEndpoint));
+  assert.ok(html.includes('<b>Spoke</b><strong>studio</strong>'));
+  assert.ok(html.includes('On hub machine'));
+  assert.ok(html.includes('Fresh') && html.includes('Stale'));
+  assert.ok(html.indexOf('This workstation') > html.indexOf('<strong>desk'));
+  assert.ok(!html.includes('retired') && !html.includes('Cloudflare'));
+  guide.network({...info,local:'studio',hubName:'<unsafe>'});
+  assert.ok(!figure.innerHTML.includes('<unsafe>'));
+  assert.equal(figure.innerHTML.split('This workstation').length,3);
+  guide.network(null);
+  assert.ok(figure.hidden && !figure.innerHTML);
+});
+
+test('mixed routes keep direct spokes outside the tunnel and hide inaccessible workstations on refresh', () => {
+  const info = {enabled:true,hub:true,viaTunnel:true,role:'member',local:'away',hubEndpoint:'board.example.com',
+    stations:[{name:'office',route:'lan'},{name:'away',route:'tunnel'},{name:'pending',route:null}]};
+  const {guide,figure} = render(info);
+  guide.network(info);
+  const [lan,wan] = figure.innerHTML.split('Cloudflare Tunnel');
+  assert.ok(lan.includes('office') && lan.includes('Route pending'));
+  assert.ok(wan.includes('away') && wan.includes(info.hubEndpoint));
+  guide.network({...info,stations:[],localRoute:'tunnel'});
+  assert.ok(!figure.innerHTML.includes('office'));
+  assert.ok(figure.innerHTML.includes('away'));
+  guide.network({hub:false});
+  assert.ok(figure.hidden && !figure.innerHTML);
 });

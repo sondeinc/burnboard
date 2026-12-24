@@ -122,6 +122,21 @@ node server.js --spoke "$SPOKE" --port 4317
    member can see only the intended scope. **Sync now** uploads this device’s
    latest collected snapshot. Check scan and receipt times for every station.
 
+## Check your sharing setup
+
+Open **Teams → Sharing setup** to see the hub and the spokes you can access.
+The hub machine can also upload its own usage. In that case it appears twice,
+once as the hub and once as a spoke labeled **On hub machine**. **This
+workstation** marks the dashboard you are using. Admins see the hub's short
+hostname. Other users see a visible host alias or the connection destination.
+Admin, manager and member are permissions, independent of which machine runs the hub.
+
+The map shows the last observed route for each spoke. Cloudflare spokes share
+a tunnel branch. After the hub restarts, **Route pending** clears when the
+spoke next checks in. **Fresh** and **Stale** describe usage data, not a
+continuous network connection. Revoked workstations remain in the history
+but disappear from the map.
+
 ## Read-only MCP
 
 Start the spoke first. Install and register the [local stdio server](team-pilot.md#read-only-mcp).
