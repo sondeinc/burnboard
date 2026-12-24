@@ -124,6 +124,12 @@ hubTest('hub scopes totals, filters, comparisons, budgets and health to actual t
   await upload(other,record('f','Sonde',60));
   assert.equal((await admin.query(q())).grand.tokens,210);
   assert.equal((await admin.status()).duplicates,1);
+  const dashboard = await admin.dashboard();
+  assert.equal(dashboard.hubName,os.hostname().split('.')[0]);
+  const {host, port} = JSON.parse(fs.readFileSync(at('hub/hub.json')));
+  assert.equal(dashboard.hubEndpoint,host + ':' + port);
+  assert.equal(dashboard.stations.find(s => s.name === 'alpha').route,'host');
+  assert.equal((await member.dashboard()).localRoute,'host');
   assert.equal((await member.query(q())).grand.tokens,0);
   const one = await team(admin,'One',['alpha','beta'],['Sonde']);
   const two = await team(admin,'Two',['beta','gamma'],['Burnboard']);
@@ -136,6 +142,7 @@ hubTest('hub scopes totals, filters, comparisons, budgets and health to actual t
   const view = await member.dashboard();
   assert.deepEqual(view.stations.map(s => s.name), ['beta','gamma']);
   assert.deepEqual(view.history,[]);
+  assert.ok(!('hubName' in view));
   assert.ok(!JSON.stringify(view).includes('delta'));
   await denied(() => member.query(q({station:'alpha'})));
   await denied(() => manager.query(q({team:hidden.id})));
@@ -160,6 +167,8 @@ hubTest('hub scopes totals, filters, comparisons, budgets and health to actual t
   await stop();
   manager.collect([record('changed','Sonde',70)],r=>r.repo);
   await listen();
+  const restarted = await admin.dashboard();
+  assert.equal(restarted.stations.find(s => s.name === 'beta').route,null);
   await manager.sync();
   await manager.sync();
   assert.equal((await admin.query(q())).grand.tokens,250);

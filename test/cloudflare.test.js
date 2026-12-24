@@ -204,6 +204,10 @@ hubTest('a TLS-terminating proxy carries pinned enrollment, upload and revocatio
   assert.equal(lookups,3);
   db.close();
   assert.equal((await send('/usage?range=all')).grand.tokens,123);
+  const dashboard = await send('/teams');
+  assert.equal(dashboard.stations.find(s => s.name === 'hub-admin').route,'host');
+  assert.equal(dashboard.stations.find(s => s.name === 'reader').route,'tunnel');
+  assert.equal((await remote('/teams')).localRoute,'tunnel');
   await send('/teams',{action:'revoke',name:'reader'});
   lookups = 0;
   await assert.rejects(remote('/status'),{status:403});

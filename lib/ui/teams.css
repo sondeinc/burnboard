@@ -176,3 +176,48 @@ body:has(#tab-teams:not([hidden])) #srcSeg { display:none }
   #sharingGuide dl { grid-template-columns:67px auto }
   .share-diagram text { font-size:16px }
 }
+
+/* The current network uses the same icons as the examples. Each branch
+   joins the midpoint of its node, even when a workstation name wraps. */
+#tab-teams #sharingExamples { margin:24px 0 12px }
+#sharingNetwork { margin:14px 0 12px; padding:20px; --arm:clamp(18px,4vw,54px); --wire:2px solid var(--dim) }
+#sharingNetwork figcaption { margin-top:14px; color:var(--dim); font-size:13px; line-height:1.5; text-align:center }
+.net-tree, .net-relay { display:flex; align-items:center }
+.net-tree { max-width:960px; margin:auto }
+.net-node { display:flex; align-items:center; gap:14px; padding:12px 16px; background:var(--bg); border:var(--line); border-radius:8px; overflow-wrap:anywhere; min-width:0 }
+.net-node svg { width:34px; flex:none; stroke:var(--accent); stroke-width:2.6; stroke-linecap:round; fill:none }
+.net-node b { display:block; text-transform:uppercase; color:var(--accent); font-size:11px; letter-spacing:.1em }
+.net-node strong { display:block; font-size:17px; margin:2px 0 }
+.net-hub { flex:0 1 34%; padding-block:20px; border-color:var(--green) }
+.net-hub b { color:var(--green) }
+.net-hub svg { width:42px; stroke:var(--green) }
+.net-here { display:inline-block; color:var(--accent); font-size:12px; font-weight:600 }
+.net-meta { margin-left:auto; text-align:right; font-size:12px; flex:none }
+.net-tree ul { list-style:none; padding:0; margin:0 0 0 var(--arm); position:relative; min-width:0; flex:1 }
+.net-tree li { position:relative; margin:0; padding:6px 0 6px var(--arm) }
+.net-tree ul::before, .net-tree li::before { content:""; position:absolute; top:50%; width:var(--arm); border-top:var(--wire) }
+.net-tree ul::before { right:100% }
+.net-tree li::before { left:0 }
+.net-tree li::after { content:""; position:absolute; left:0; top:0; bottom:0; border-left:var(--wire) }
+.net-tree li:first-child::after { top:var(--start,50%) }
+.net-tree li:last-child::after { bottom:calc(50% - 2px) }
+.net-relay > .net-node { flex:0 1 32%; gap:8px }
+.net-relay > .net-node svg { width:26px }
+@media(max-width:950px) {
+  .net-tree:has(.net-relay) { display:block }
+  .net-tree .net-relay { display:block; padding-bottom:0 }
+  .net-tree .net-relay::before { top:36px }
+  .net-tree .net-relay:last-child::after { bottom:calc(100% - 38px) }
+  .net-tree:has(.net-relay) ul { margin:0 0 0 16px; --start:0 }
+  .net-tree:has(.net-relay) ul::before { display:none }
+}
+@media(max-width:640px) {
+  #sharingNetwork { padding:14px }
+  .net-tree { display:block }
+  .net-tree > ul { margin:0 0 0 16px; --start:0 }
+  .net-tree > ul::before { display:none }
+  .net-node { gap:10px; padding:10px; flex-wrap:wrap }
+  .net-node > div:first-of-type { flex:1; min-width:80px }
+  .net-node svg { width:26px }
+  #sharingNetwork figcaption { text-align:left }
+}
