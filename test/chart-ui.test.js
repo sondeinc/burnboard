@@ -92,6 +92,21 @@ test('Activity shows rate limits once in the detailed usage summary', () => {
   assert.ok(script.includes('for (const l of agentLimits(snap))'));
 });
 
+test('remaining quota colors follow the 30% and 10% boundaries in both limit views', () => {
+  const script = inlineScripts()[1];
+  const start = script.indexOf('function limitWindowText(');
+  const end = script.indexOf('function untilReset(', start);
+  const render = new Function(`${script.slice(start, end)}; return limitWindowText;`)();
+  for (const [used, label, color] of [
+    [0, 100, 'green'], [70, 30, 'green'], [70.1, 29, 'yellow'],
+    [90, 10, 'yellow'], [90.1, 9, 'red'], [99.5, 0.5, 'red'],
+  ]) {
+    assert.equal(render({ used_percent: used, window_minutes: 300 }),
+      `<b style="color:var(--${color})">${label}% left</b> of 5-hour`);
+  }
+  assert.equal(render({ status: 'rejected', window_minutes: 300 }), '<b>limit reached</b> 5-hour');
+});
+
 test('live Activity marks every rebuilt scrolling pane with a stable session key', () => {
   for (const suffix of [':prompt:first', ':prompt:latest', ':commands', ':turns']) {
     assert.ok(html.includes(`t.id + '${suffix}'`), `keys ${suffix}`);
