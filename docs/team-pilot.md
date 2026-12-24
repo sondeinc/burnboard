@@ -58,13 +58,15 @@ Open [combined Usage](http://localhost:4317/#usage?scope=team) and select Workst
 
 ## Compare shared usage
 
-Open **Usage → Compare teams**. Check any mix of up to eight teams, members and repository groups. **Compare all** replaces the lines with one category. Use **+ Add line** to edit the chart, or remove a line with its ×. Members are workstations. Projects use the three shared repository categories. To compare custom sets of repositories, save each set as a reporting team.
+Open **Usage & cost → Compare teams**. Check any mix of up to eight teams, members and repository groups. **Compare all** replaces the lines with one category. Use **+ Add line** to edit the chart, or remove a line with its ×. Members are workstations. Projects use the three shared repository categories. To compare custom sets of repositories, save each set as a reporting team.
 
 - For a team’s own members or repositories, use **Compare members** or **Compare repos** on its row in **Teams**. To compare across teams, choose **Both workstations** as the scope. The scope and filters apply to every line.
 - Switch **Cost** or **Tokens** to change the report units. The chart also offers requests, fresh input, cache reads and writes, output and instruction tokens. Hover or focus a legend entry to isolate a line. Use the arrow keys on the chart to inspect individual buckets.
 - Each selection gets its own column in the breakdown. When selections overlap, a request can contribute to several lines. The large total, chart tooltip total and combined breakdown count it once.
 
-Choose **Compare teams** in Activity, History, Trends, Agents or Economy to open a shared report with a starting view for that page. Activity starts with hourly request counts over the past day. History groups by date, Trends by repository, and Agents by provider. Economy starts with cache reads. Switching between reporting tabs keeps the selected lines and date range. **Back to local** restores the private view. Investigation, Worktrees, local transcript details and account limits stay on the workstation.
+**Live activity** always shows local threads. Its **Compare teams in Usage** shortcut opens **Usage & cost** with hourly requests per workstation over the past day. Use **Resume comparison in Usage** to get back to your selected lines after checking the live feed.
+
+Choose **Compare teams** in History, Trends, Agents or Economy to open a shared report with a starting view for that page. History groups by date, Trends by repository, and Agents by provider. Economy starts with cache reads. Switching between reporting tabs keeps the selected lines and date range. **Back to local** restores the private view. Investigation, Worktrees, local transcript details and account limits stay on the workstation.
 
 ## Teams console
 

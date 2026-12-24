@@ -51,3 +51,22 @@ test('net cache savings include write premiums and omit unknown prices without h
   assert.equal(d.rows.find(r => r.label === 'unknown').tokens, 100);
   assert.equal(report([], 'model', '90d').series.length, 90);
 });
+
+test('Today and This week count request times from local midnight and Monday', () => {
+  // Wednesday at noon. The same session began on the previous Sunday.
+  const records = [session([at(61),at(60),at(13),at(12),at(0),at(-1)])];
+  const today = report(records, 'day', 'today');
+  assert.equal(today.start, now - 12 * hour);
+  assert.equal(today.series.length, 13);
+  assert.equal(today.series[0].values.claude.tokens, 100);
+  assert.equal(today.series[12].values.claude.tokens, 100);
+  assert.equal(today.grand.tokens, 200);
+  const week = report(records, 'day', 'week');
+  assert.equal(week.start, now - 60 * hour);
+  assert.equal(week.series.length, 3);
+  assert.equal(week.grand.tokens, 400);
+  assert.equal(week.grand.snapshots, 0);
+  const midnight = usageReport(records, 'model', ()=>'repo', 'today', today.start);
+  assert.equal(midnight.series.length, 1);
+  assert.equal(midnight.grand.tokens, 100);
+});

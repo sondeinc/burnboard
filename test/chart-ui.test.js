@@ -77,19 +77,32 @@ test('theme picker offers curated dark and light palettes and persists the choic
 });
 
 test('plan credits use localized whole numbers rather than currency', () => {
-  assert.ok(html.includes('${fmt(rl.credits.balance)} credits'));
-  assert.ok(!html.includes('$${esc(rl.credits.balance)} credit'));
+  const usage = fs.readFileSync(path.resolve(__dirname, '..', 'lib/ui/usage.js'), 'utf8');
+  assert.ok(usage.includes('${fmt(rl.credits.balance)} credits'));
+  assert.ok(!usage.includes('$${esc(rl.credits.balance)} credit'));
+  assert.ok(!html.includes('rl.credits.balance'));
 });
 
-test('Activity shows rate limits once in the detailed usage summary', () => {
+test('Activity keeps brief quota warnings and links to detailed Usage reports', () => {
   const script = inlineScripts()[1];
   const renderStart = script.indexOf('function render(snap)');
   const renderEnd = script.indexOf('function agentLimits(', renderStart);
   const render = script.slice(renderStart, renderEnd);
   assert.ok(render.includes("$('#hdrstat').textContent"));
   assert.ok(!render.includes('agentLimits(snap)'), 'header does not duplicate the usage limits');
-  assert.ok(html.includes('<div id="usageSummary" class="tgrand" hidden></div>'));
-  assert.ok(script.includes('for (const l of agentLimits(snap))'));
+  const tab = html.slice(html.indexOf('<section id="tab-running">'), html.indexOf('<section id="tab-history"'));
+  assert.ok(tab.includes('href="#usage?mode=limits"'));
+  assert.ok(tab.includes('href="#usage?range=today"'));
+  assert.ok(!script.includes('snap.usage'));
+  const el = { parentElement:{} };
+  const source = script.slice(script.indexOf('function renderQuota('), script.indexOf('const SRC_LABEL'));
+  const quota = new Function('$', 'agentLimits', 'srcFilter', 'limitWindowText', source + ';return renderQuota;');
+  const agents = [{id:'codex',label:'Codex',mark:'',windows:['32% left']},{id:'claude',label:'Claude Code',mark:'',windows:['8% left']}];
+  quota(()=>el, ()=>agents, 'claude', w=>w)({});
+  assert.ok(el.innerHTML.includes('8% left'));
+  assert.ok(!el.innerHTML.includes('Codex'));
+  quota(()=>el, ()=>[], '', w=>w)({});
+  assert.equal(el.parentElement.hidden,true);
 });
 
 test('remaining quota colors follow the 30% and 10% boundaries in both limit views', () => {
@@ -113,8 +126,8 @@ test('live Activity marks every rebuilt scrolling pane with a stable session key
   }
   assert.equal((html.match(/data-scroll-flow="append"/g) || []).length, 2);
   assert.equal((html.match(/data-scroll-flow="prepend"/g) || []).length, 2);
-  assert.ok(html.includes("captureScrollState($('#running'), $('#live'))"));
-  assert.ok(html.includes("restoreScrollState(scrollState, $('#running'), $('#live'))"));
+  assert.ok(html.includes("captureScrollState($('#activeThreads'), $('#live'))"));
+  assert.ok(html.includes("restoreScrollState(scrollState, $('#activeThreads'), $('#live'))"));
 });
 
 test('live Activity scroll restoration follows append and prepend content', () => {
@@ -175,9 +188,11 @@ test('Activity identifies the session worktree beside repository and branch', ()
 
 test('Activity has an Active threads header styled like the Attention brief', () => {
   const tab = html.slice(html.indexOf('<section id="tab-running">'), html.indexOf('<section id="tab-history"'));
-  const header = tab.match(/<div class="fr-heading run-heading"><div><span class="fr-eyebrow">[^<]+<\/span><h2>Active threads<\/h2><p id="runCount">/);
-  assert.ok(header, 'Active threads header uses the Attention brief heading pattern');
-  assert.ok(tab.indexOf('Active threads') < tab.indexOf('<div id="running">'), 'header sits above the running list');
+  const header = tab.slice(tab.indexOf('<div class="fr-heading run-heading">'), tab.indexOf('<div id="activeThreads">'));
+  for (const part of ['<h2>Active threads</h2>', 'id="runCount"', 'id="runChartMode"', 'id="runSort"'])
+    assert.ok(header.includes(part), part);
+  assert.ok(!tab.includes('id="running"'), 'the route must not scroll past the attention brief');
+  assert.ok(tab.indexOf('Active threads') < tab.indexOf('<div id="activeThreads">'), 'header sits above the running list');
   assert.match(html, /\$\('#runCount'\)\.textContent = liveCount/);
   assert.match(html, /thread\$\{liveCount === 1 \? '' : 's'\} running now\./);
 });
@@ -195,4 +210,22 @@ test('Release Two entry points and Live Monitor remain local and opt-in', () => 
   const flight = fs.readFileSync(path.resolve(__dirname, '..', 'lib', 'ui', 'flight-recorder.js'), 'utf8');
   for (const control of ['Acknowledge', 'Snooze 1h', 'Dismiss', 'Rule controls']) assert.ok(flight.includes(control));
   assert.match(investigation, /Human outcome/);
+});
+
+test('team comparisons leave Live activity reachable and provide a way back to Usage', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '..', 'lib/ui/compare.js'), 'utf8');
+  const elements = { '#activityCompare':{hidden:false,dataset:{defaultUrl:'#usage?scope=team'}} };
+  const get = id => elements[id] ||= {};
+  const live = get('#tabs [data-tab="running"]');
+  live.href = '#running';
+  const comparison = new Function('window','$','curTab','location',source + ';return window.BurnboardCompare;')(
+    {},get,'usage',{hash:'#usage?compare=station:a'});
+  comparison.navigation(['station:a','station:b'],'team','cost','week');
+  assert.equal(live.href, '#running');
+  assert.equal(comparison.active('running'), false);
+  assert.equal(comparison.active('usage'), true);
+  assert.equal(get('#activityCompare').href,get('#tabs [data-tab="usage"]').href);
+  assert.ok(get('#activityCompare').href.startsWith('#usage?'));
+  comparison.navigation();
+  assert.equal(get('#activityCompare').href, '#usage?scope=team');
 });

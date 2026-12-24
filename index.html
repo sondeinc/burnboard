@@ -101,7 +101,7 @@
   .brand select.facet { margin-left: 0; width: 100%; max-width: none; }
   header h1 a { color: var(--fg); text-decoration: none; }
   header h1 a:hover { color: var(--accent); text-decoration: none; }
-  header .stat { color: var(--dim); font-size: 12px; margin-left: auto; }
+  header .stat { display:inline-flex; align-items:center; justify-content:flex-end; gap:7px; color: var(--dim); font-size: 12px; margin-left: auto; }
   #tabs { display: flex; gap: 4px; }
   #tabs a { color: var(--dim); font-size: 13px; padding: 5px 12px; border-radius: 6px; text-decoration: none; }
   #tabs a:hover { color: var(--fg); background: var(--panel); }
@@ -536,6 +536,14 @@
   #costMore { margin-top:12px; }
   @media(max-width:900px) { .cost-summary { grid-template-columns:1fr; } .cost-controls .seg { flex-wrap:wrap; } }
   @media(max-width:1340px) { #tabs { flex-wrap:wrap; } }
+  @media(max-width:760px) {
+    header { padding:8px 14px; gap:6px 10px; }
+    header .stat { order:1; }
+    #tabs { order:2; width:100%; gap:2px; }
+    #tabs a { padding:4px 7px; }
+    #srcSeg { order:3; margin:0; }
+    .theme-picker { order:4; flex-direction:row; align-items:center; gap:6px; }
+  }
 </style>
 <link rel="stylesheet" href="/usage.css">
 <link rel="stylesheet" href="/teams.css">
@@ -546,12 +554,12 @@
     <h1><a href="https://github.com/kwpoore-lab/burnboard" target="_blank" rel="noopener">burnboard</a></h1>
   </div>
   <nav id="tabs">
-    <a href="#running" data-tab="running" class="on">Activity</a>
+    <a href="#running" data-tab="running" class="on" title="Monitor local threads and respond to alerts">Live activity</a>
+    <a href="#usage" data-tab="usage" title="Review tokens, estimated cost and account limits">Usage &amp; cost</a>
     <a href="#history" data-tab="history">History</a>
     <a href="#investigate" data-tab="investigate">Investigate</a>
     <a href="#worktrees" data-tab="worktrees">Worktrees</a>
     <a href="#trends" data-tab="trends">Trends</a>
-    <a href="#usage" data-tab="usage">Usage</a>
     <a href="#teams" data-tab="teams" id="teamsTab" hidden>Teams <span id="budgetCount" hidden></span></a>
     <a href="#agents" data-tab="agents">Agents</a>
     <a href="#economy" data-tab="economy">Economy</a>
@@ -576,33 +584,44 @@
       <optgroup label="Neon"><option value="synthwave-84">SynthWave ’84</option></optgroup>
     </select>
   </label>
-  <span id="conn"></span>
-  <span class="stat" id="hdrstat">connecting…</span>
+  <a class="stat" href="#running" title="Open local live activity"><span id="conn"></span><span id="hdrstat">connecting…</span></a>
 </header>
 <main>
   <section id="tab-running">
-    <div id="usageSummary" class="tgrand" hidden></div>
-    <h2>Activity
-      <span style="float:right;font-weight:400;text-transform:none;letter-spacing:0">
+    <div class="view-intro">
+      <div><h2>Live activity</h2><p>Monitor local threads and see what needs attention.</p></div>
+      <div class="view-links">
+        <a id="activityUsage" href="#usage?range=today">Today’s usage &amp; cost →</a>
+        <a id="activityCompare" hidden>Compare teams in Usage →</a>
+      </div>
+    </div>
+    <div class="live-quota" hidden>
+      <div id="usageSummary"></div>
+      <a href="#usage?mode=limits">Limits &amp; resets →</a>
+    </div>
+    <div id="attention"><div class="empty">Building your attention brief…</div></div>
+    <div class="fr-heading run-heading">
+      <div><h2>Active threads</h2><p id="runCount">Waiting for activity…</p></div>
+      <div class="thread-controls">
         <select id="runRepo" class="facet repo-facet" title="repository"></select>
         <button id="livePause" type="button" title="Pause live updates so you can scroll — nothing is lost, updates just queue">⏸ Pause</button>
-        chart
-        <span class="seg" id="runChartMode" title="show requests or token consumption on a fixed clock">
-          <button data-mode="requests">Requests</button><button data-mode="pace" class="on">Pace</button>
-        </span>
-        <select id="runChartHours" title="pace window">
-          <option value="2">2h</option><option value="4">4h</option><option value="8" selected>8h</option><option value="12">12h</option><option value="24">24h</option>
-        </select>
-        sort
-        <span class="seg" id="runSort">
-          <button data-s="started" class="on">Started</button><button data-s="tokens">Tokens</button>
-        </span>
-      </span>
-    </h2>
-    <div id="attention"><div class="empty">Building your attention brief…</div></div>
-    <div class="fr-heading run-heading"><div><span class="fr-eyebrow">Live · running sessions and their subagents</span><h2>Active threads</h2><p id="runCount">Waiting for activity…</p></div></div>
-    <div id="running"><div class="empty">Waiting for activity…</div></div>
-    <h2>Other live sessions</h2>
+        <div>Thread chart
+          <span class="seg" id="runChartMode" title="show requests or token consumption on a fixed clock">
+            <button data-mode="requests">Requests</button><button data-mode="pace" class="on">Pace</button>
+          </span>
+          <select id="runChartHours" title="pace window">
+            <option value="2">2h</option><option value="4">4h</option><option value="8" selected>8h</option><option value="12">12h</option><option value="24">24h</option>
+          </select>
+        </div>
+        <div>Sort
+          <span class="seg" id="runSort">
+            <button data-s="started" class="on">Started</button><button data-s="tokens">Tokens</button>
+          </span>
+        </div>
+      </div>
+    </div>
+    <div id="activeThreads"><div class="empty">Waiting for activity…</div></div>
+    <h2 id="otherLiveTitle">Other live sessions</h2>
     <div id="live"></div>
   </section>
 
@@ -683,11 +702,15 @@
     </dialog>
   </section>
   <section id="tab-usage" hidden>
-    <div class="cost-controls">
-      <h2><span id="usageTitle">Usage</span> <small id="scopeLabel">· Local</small></h2>
+    <div class="view-intro">
+      <div><h2 id="usageTitle">Usage &amp; cost</h2><p id="usagePurpose">Review token totals and estimated API costs over time.</p></div>
+      <div class="view-links"><a href="#running">View live threads →</a></div>
+    </div>
+    <div class="cost-controls" id="usageControls">
+      <span id="scopeLabel">Local</span>
       <select id="pilotScope" aria-label="Workstation scope" hidden><option value="">Local</option><option value="team">Both workstations</option></select>
       <span class="seg" id="costRange" role="group" aria-label="Request date range">
-        <button data-range="24h">Past 24h</button><button data-range="7d">7 days</button><button data-range="30d" class="on">30 days</button><button data-range="90d">90 days</button><button data-range="all">All time</button>
+        <button data-range="today">Today</button><button data-range="week" title="Since Monday">This week</button><button data-range="24h">Past 24h</button><button data-range="7d">7 days</button><button data-range="30d" class="on">30 days</button><button data-range="90d">90 days</button><button data-range="all">All time</button>
       </span>
       <span class="seg" id="usageMode" role="group" aria-label="Usage metric">
         <button data-mode="cost">Cost</button><button data-mode="tokens" class="on">Tokens</button><button data-mode="limits">Limits</button>
@@ -960,7 +983,11 @@ function connect() {
   es.onmessage = (e) => {
     try {
       const snap = JSON.parse(e.data);
-      if (livePaused) { pendingSnap = snap; return; }
+      if (livePaused) {
+        pendingSnap = snap;
+        if (curTab === 'usage') usageView?.limits(snap);
+        return;
+      }
       render(snap);
     } catch (_) {}
   };
@@ -970,7 +997,8 @@ $('#livePause').addEventListener('click', () => {
   livePaused = !livePaused;
   $('#livePause').classList.toggle('on', livePaused);
   $('#livePause').textContent = livePaused ? '▶ Resume' : '⏸ Pause';
-  if (!livePaused && pendingSnap) { render(pendingSnap); pendingSnap = null; }
+  if (livePaused) $('#hdrstat').textContent = 'Live activity paused';
+  if (!livePaused) { const snap = pendingSnap || lastSnap; pendingSnap = null; if (snap) render(snap); }
 });
 
 function render(snap) {
@@ -981,10 +1009,10 @@ function render(snap) {
     && (!runRepo || t.repoKey === runRepo));
   const running = threads.filter(t => t.status === 'running');
   $('#hdrstat').textContent =
-    `${threads.length} live · ${running.length} running · updated ${new Date(snap.now).toLocaleTimeString()}`;
+    livePaused ? 'Live activity paused' : `${running.length} running locally · ${new Date(snap.now).toLocaleTimeString()}`;
 
-  renderUsage(snap);
-  if (curTab === 'usage') usageView?.limits(snap);
+  renderQuota(snap);
+  if (curTab === 'usage') usageView?.limits(pendingSnap || snap);
   renderLiveTree(threads);
 }
 
@@ -1037,29 +1065,16 @@ function untilReset(at) {
   return Math.round(ms / 60000) + 'm';
 }
 
-function renderUsage(snap) {
+function renderQuota(snap) {
   const el = $('#usageSummary');
-  const rl = snap.rateLimits, u = snap.usage || {};
   const parts = [];
   for (const l of agentLimits(snap)) {
-    const windows = l.windows.map(w =>
-      `${limitWindowText(w)}${
-        untilReset(w.resets_at) ? ` (resets in ${untilReset(w.resets_at)})` : ''}`).join(' · ');
-    parts.push(`<span class="agentlim" title="${attr(l.label)} limits${
-      l.observedAt ? ` — observed ${l.observedAt} from ${l.source}` : ''}">${l.mark}${windows}${
-      l.stale ? ` · stale as of ${esc(l.observedAt)}` : ''}</span>`);
+    if (srcFilter && srcFilter !== l.id) continue;
+    const windows = l.windows.map(limitWindowText).join(' · ');
+    parts.push(`<span class="agentlim">${l.mark}<span>${l.label} · ${windows}${l.stale ? ' · stale' : ''}</span></span>`);
   }
-  if (u.haveRollups) {
-    parts.push(`<span><b>${kfmtN(u.today)}</b> tokens today</span>`);
-    parts.push(`<span><b>${kfmtN(u.week)}</b> this week</span>`);
-  }
-  const liveTok = (snap.threads || []).reduce((a, t) => a + (t.cumReqTokens || 0), 0);
-  if (snap.threads && snap.threads.length)
-    parts.push(`<span><b>${kfmtN(liveTok)}</b> across ${snap.threads.length} live</span>`);
-  if (rl && rl.plan_type) parts.push(`<span style="margin-left:auto">plan: ${esc(rl.plan_type)}${rl.credits && rl.credits.balance && rl.credits.balance !== '0' ? ` · ${fmt(rl.credits.balance)} credits` : ''}</span>`);
-
   el.innerHTML = parts.join('');
-  el.hidden = !parts.length;
+  el.parentElement.hidden = !parts.length;
 }
 
 // ---------------------------------------------------------------------------
@@ -1124,7 +1139,7 @@ function restoreScrollState(state, ...roots) {
 }
 
 function renderLiveTree(threads) {
-  const scrollState = captureScrollState($('#running'), $('#live'));
+  const scrollState = captureScrollState($('#activeThreads'), $('#live'));
   // the same thread id can show up more than once (resumed sessions write a
   // new rollout file but keep the original id) — keep the freshest copy
   const nodes = new Map();
@@ -1210,12 +1225,17 @@ function renderLiveTree(threads) {
   $('#runCount').textContent = liveCount
     ? `${liveCount} thread${liveCount === 1 ? '' : 's'} running now.`
     : featured.length ? 'Nothing running right now. Showing the most recent session.' : 'Nothing running right now.';
-  $('#running').innerHTML = featured.length
+  if (threads.length) {
+    const total = threads.reduce((sum, t) => sum + (t.cumReqTokens || 0), 0);
+    $('#runCount').textContent += ` ${kfmtN(total)} tokens across ${threads.length} live session${threads.length === 1 ? '' : 's'}.`;
+  }
+  $('#activeThreads').innerHTML = featured.length
     ? featured.map(r => node(r, 0)).join('')
-    : '<div class="empty">No session is currently running.</div>';
+    : '<div class="empty">Review <a href="#history">past sessions</a> or <a href="#usage?range=week">this week’s usage</a>.</div>';
   const otherHtml = other.map(r => node(r, 0)).join('');
-  $('#live').innerHTML = otherHtml || '<div class="empty">Nothing else active in the last 15 minutes.</div>';
-  restoreScrollState(scrollState, $('#running'), $('#live'));
+  $('#otherLiveTitle').hidden = !otherHtml;
+  $('#live').innerHTML = otherHtml;
+  restoreScrollState(scrollState, $('#activeThreads'), $('#live'));
 }
 
 function syntheticRow(t) {
@@ -3570,10 +3590,24 @@ function showTab(name, restoreInvestigation = true) {
   name = name.split('?')[0];
   if (name === 'cost') name = 'usage';
   if (!TABS.includes(name)) name = 'running';
+  // Old Activity comparisons are reports. Keep saved links working without
+  // ever replacing the live feed under the Live activity tab.
+  const params = new URLSearchParams(location.hash.split('?')[1]);
+  if (name === 'running' && params.has('compare') && !params.has('attention')) {
+    name = 'usage';
+    params.set('measure', 'requests');
+    history.replaceState(null, '', '#usage?' + params);
+  }
   const comparison = window.BurnboardCompare?.active(name);
+  if (curTab !== name && (name === 'running' || name === 'usage') && !params.has('attention')) window.scrollTo(0, 0);
   curTab = name;
   for (const t of TABS) $('#tab-' + t).hidden = t !== name;
-  [...$('#tabs').children].forEach(a => a.classList.toggle('on', a.dataset.tab === name));
+  for (const a of $('#tabs').children) {
+    const selected = a.dataset.tab === name;
+    a.classList.toggle('on', selected);
+    if (selected) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
   if (comparison) {
     $('#tab-' + name).hidden = name !== 'usage';
     $('#tab-usage').hidden = false;
