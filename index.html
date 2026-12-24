@@ -538,6 +538,7 @@
   @media(max-width:1340px) { #tabs { flex-wrap:wrap; } }
 </style>
 <link rel="stylesheet" href="/usage.css">
+<link rel="stylesheet" href="/teams.css">
 </head>
 <body>
 <header>
@@ -551,6 +552,7 @@
     <a href="#worktrees" data-tab="worktrees">Worktrees</a>
     <a href="#trends" data-tab="trends">Trends</a>
     <a href="#usage" data-tab="usage">Usage</a>
+    <a href="#teams" data-tab="teams" id="teamsTab" hidden>Teams</a>
     <a href="#agents" data-tab="agents">Agents</a>
     <a href="#economy" data-tab="economy">Economy</a>
   </nav>
@@ -636,9 +638,48 @@
     <div id="trends"><div class="empty">Loading…</div></div>
   </section>
 
+  <section id="tab-teams" hidden>
+    <div class="ta-head">
+      <div><h2>Teams</h2><span id="teamSubtitle">Manage reporting groups on this workstation.</span></div>
+      <button id="teamRefresh">Refresh</button>
+      <button id="teamNew" class="ta-primary" disabled>+ New team</button>
+    </div>
+    <p id="teamMessage" role="status"></p>
+    <div id="teamBody" hidden>
+      <div id="teamSummary"></div>
+      <div class="ta-head"><h3>Reporting teams</h3><span>Last 30 days · All providers · Includes subagents</span></div>
+      <div id="teamRows" class="ta-panel"></div>
+      <p class="ta-note">Teams can overlap. The combined total counts each request once. Budgets track estimated API cost and never block usage.</p>
+      <div class="ta-head">
+        <h3>Workstations</h3>
+        <span id="teamSyncState"></span>
+        <button id="teamPause" hidden></button>
+        <button id="teamSync" hidden>Sync now</button>
+      </div>
+      <div id="teamStations"></div>
+      <p id="teamSyncNote" class="ta-note"></p>
+      <details class="ta-panel"><summary>Recent changes on this workstation</summary><div id="teamHistory"></div></details>
+    </div>
+    <dialog id="teamEditor" aria-labelledby="teamTitle">
+      <form id="teamForm">
+        <h2 id="teamTitle">New team</h2>
+        <p class="ta-note">Choose which shared records count toward this team. These settings stay on this workstation and do not change sharing or access.</p>
+        <label>Team name<input name="teamName" type="text" maxlength="60" required autofocus placeholder="e.g. Engineering"></label>
+        <fieldset><legend>Workstations</legend><div id="teamDevices"></div></fieldset>
+        <fieldset><legend>Repositories</legend><div id="teamRepos"></div>
+          <small>Other includes all unnamed repositories.</small></fieldset>
+        <label>30-day budget in USD <small>(optional)</small><input name="budget" type="number" min="0.01" step="0.01" max="1000000000" placeholder="No budget"></label>
+        <p id="teamError" role="alert"></p>
+        <div class="ta-actions"><button type="button" id="teamDelete" hidden>Delete team</button>
+          <button type="button" id="teamCancel">Cancel</button><button class="ta-primary" type="submit">Save team</button>
+        </div>
+      </form>
+    </dialog>
+  </section>
   <section id="tab-usage" hidden>
     <div class="cost-controls">
-      <h2>Usage <small>· Local</small></h2>
+      <h2>Usage <small id="scopeLabel">· Local</small></h2>
+      <select id="pilotScope" aria-label="Workstation scope" hidden><option value="">Local</option><option value="team">Both workstations</option></select>
       <span class="seg" id="costRange" role="group" aria-label="Request date range">
         <button data-range="24h">Past 24h</button><button data-range="7d">7 days</button><button data-range="30d" class="on">30 days</button><button data-range="90d">90 days</button><button data-range="all">All time</button>
       </span>
@@ -656,13 +697,14 @@
         <label><input type="checkbox" id="costSub"> Include subagents</label>
         <a id="usageExplore" href="#trends" title="Open Trends with the same filters and its own time scale">Explore in Trends →</a>
       </div>
+      <div id="pilotStatus" hidden></div>
       <div id="usageStatus" role="status"></div>
       <div id="usageReport" hidden>
         <div id="costSummary"></div>
         <div class="cost-controls">
           <h3>Breakdown</h3>
           <span class="seg" id="costGroup">
-            <button data-group="model" class="on">Model</button><button data-group="day">Day</button><button data-group="repo">Repository</button><button data-group="session">Session</button><button data-group="prompt">Prompt</button><button data-group="command">Command</button>
+            <button data-group="model" class="on">Model</button><button data-group="day">Day</button><button data-group="repo">Repository</button><button data-group="station" hidden>Workstation</button><button data-group="session">Session</button><button data-group="prompt">Prompt</button><button data-group="command">Command</button>
           </span>
           <input type="search" id="costSearch" placeholder="Filter rows…" aria-label="Filter usage rows">
           <select id="costSort" aria-label="Rank by">
@@ -716,6 +758,7 @@
 <div id="tip" hidden></div>
 
 <script src="/usage.js"></script>
+<script src="/teams.js"></script>
 <script src="/progress.js"></script>
 <script src="/spin-activity.js"></script>
 <script src="/spin-help.js"></script>
@@ -3498,9 +3541,10 @@ function instructionCost(r) {
   return r.agents || r.claude ? costUSD(r.agentsUSD + r.claudeUSD) : '–';
 }
 const usageView = window.BurnboardUsage?.mount();
+const teamsView = window.BurnboardTeams?.mount();
 
 let curTab = 'running';
-const TABS = ['running', 'history', 'trends', 'usage', 'agents', 'economy', 'investigate', 'worktrees'];
+const TABS = ['running', 'history', 'trends', 'usage', 'teams', 'agents', 'economy', 'investigate', 'worktrees'];
 function showTab(name, restoreInvestigation = true) {
   const mode = name === 'cost' ? 'cost' : new URLSearchParams(name.split('?')[1]).get('mode');
   name = name.split('?')[0];
@@ -3511,6 +3555,7 @@ function showTab(name, restoreInvestigation = true) {
   [...$('#tabs').children].forEach(a => a.classList.toggle('on', a.dataset.tab === name));
   if (name === 'history' && !histAll.length) loadHistory();
   if (name === 'trends' && !trendData) loadTrends();
+  if (name === 'teams') teamsView?.open();
   if (name === 'usage') {
     if (usageView) usageView.open(mode);
     else $('#usageStatus').textContent = 'Restart Burnboard to load Usage.';
