@@ -1,0 +1,243 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { once } = require('node:events');
+const { spawn } = require('node:child_process');
+
+const hubTest = Number(process.versions.node.split('.')[0]) >= 24 ? test : test.skip;
+const q = fields => new URLSearchParams({ range:'all', subagents:1, ...fields });
+const denied = fn => assert.rejects(fn, { status:403 });
+const root = path.resolve(__dirname,'..');
+
+async function fixture(t) {
+  const { serve, openHub } = require('../lib/hub/server');
+  const { init, join } = require('../scripts/hub');
+  const { start } = require('../lib/hub/spoke');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'burnboard-hub-'));
+  const at = name => path.join(dir,name);
+  const addr = '127.0.0.1';
+  const free = require('node:net').createServer().listen(0, addr);
+  await once(free,'listening');
+  const port = free.address().port;
+  free.close();
+  await once(free,'close');
+  init(at('hub'), addr, port);
+  const { db, devices } = openHub(at('hub'));
+  let server;
+  const spokes = [];
+  async function stop() {
+    if (server?.listening) {
+      server.close();
+      await once(server,'close');
+    }
+  }
+  async function listen() {
+    server = serve(at('hub'));
+    await once(server,'listening');
+  }
+  t.after(async () => {
+    for (const s of spokes) s.close();
+    await stop();
+    db.close();
+    fs.rmSync(dir,{recursive:true,force:true});
+  });
+  await listen();
+  async function enroll(alias, code = devices.invite('operator', alias, 'member')) {
+    await join(at(alias), code);
+    const s = start(at(alias));
+    spokes.push(s);
+    return s;
+  }
+  const admin = await enroll('alpha', devices.invite('operator','alpha','admin'));
+  return { at, admin, enroll, db, devices, listen, stop };
+}
+
+const now = Date.now()-60000;
+function record(id, repo, tokens) {
+  return { id, source:'codex', repo, startedAt:new Date(now).toISOString(), prompt:'SECRET',
+    requestUsage:[{ at:now, model:'gpt-6.3-astra', tokens, cls:{ i:tokens, cc:0, cr:0, o:0 }, bases:['SECRET'] }] };
+}
+async function upload(s, ...rows) {
+  s.collect(rows, r => r.repo);
+  await s.sync();
+  assert.equal((await s.dashboard()).failed, false);
+}
+async function team(admin, name, stations, repos) {
+  const { revision } = await admin.dashboard();
+  await admin.administer({ action:'create', revision, team:{name,stations,repos,budget:null} });
+  return (await admin.list()).find(t => t.name === name);
+}
+hubTest('hub invitations expire, are single use and cannot revive a revoked identity', async t => {
+  const { admin, enroll, db, at, stop, listen } = await fixture(t);
+  const https = require('node:https');
+  const { host, port } = JSON.parse(fs.readFileSync(at('hub/hub.json')));
+  const ca = fs.readFileSync(at('hub/cert.pem'));
+  await new Promise((resolve,reject) => {
+    https.get({host,port,ca,agent:false,path:'/v1/status'}, res => {
+      res.resume();
+      resolve(res.statusCode);
+    }).on('error',reject);
+  }).then(status => assert.equal(status,403));
+  const invite = async () => (await admin.administer({action:'invite', name:'beta', role:'manager'})).invitation;
+  const expired = await invite();
+  db.exec('UPDATE invitations SET expires=1');
+  await denied(() => enroll('expired', expired));
+  const cancelled = await invite();
+  await admin.administer({action:'cancel',name:'beta'});
+  await denied(() => enroll('cancelled', cancelled));
+  const code = await invite();
+  const b = await enroll('beta', code);
+  await denied(() => enroll('reuse', code));
+  assert.equal((await b.status()).role, 'manager');
+  await assert.rejects(invite, { status:409 });
+  await denied(() => b.administer({action:'invite',name:'new',role:'admin'}));
+  const {client,directory} = require('../lib/hub/transport');
+  const send = client(directory(at('beta')), JSON.parse(fs.readFileSync(at('beta/spoke.json'))));
+  await assert.rejects(send('/api/history'), {status:404});
+  await assert.rejects(send('/upload',{station:'alpha'}), {status:400});
+  await admin.administer({action:'revoke',name:'beta'});
+  await denied(() => b.status());
+  await denied(() => send('/known'));
+  await denied(() => send('/upload',{}));
+  await stop(); await listen();
+  const newCode = await invite();
+  const { code:secret } = JSON.parse(Buffer.from(newCode.slice(4),'base64url'));
+  await denied(() => send('/enroll',{code:secret}));
+  // A rejected enrollment leaves the destination reusable.
+  const replacement = await enroll('expired',newCode);
+  assert.equal((await replacement.status()).local,'beta');
+  await denied(() => b.status());
+});
+
+hubTest('hub scopes totals, filters, comparisons, budgets and health to actual team pairs across restarts', async t => {
+  const { at, admin, enroll, devices, stop, listen } = await fixture(t);
+  const manager = await enroll('beta',devices.invite('operator','beta','manager'));
+  const member = await enroll('gamma'), other = await enroll('delta');
+  const a = record('a','Sonde',10), b = record('b','Burnboard',20), c = record('c','Other',30);
+  await upload(admin,a,b);
+  await upload(manager,a,c);
+  await upload(member,record('d','Sonde',40),record('e','Burnboard',50));
+  await upload(other,record('f','Sonde',60));
+  assert.equal((await admin.query(q())).grand.tokens,210);
+  assert.equal((await admin.status()).duplicates,1);
+  assert.equal((await member.query(q())).grand.tokens,0);
+  const one = await team(admin,'One',['alpha','beta'],['Sonde']);
+  const two = await team(admin,'Two',['beta','gamma'],['Burnboard']);
+  const hidden = await team(admin,'Secret',['delta'],['Other','Sonde']);
+  assert.equal((await manager.dashboard()).all.tokens,60);
+  assert.equal((await manager.query(q())).grand.tokens,60);
+  assert.equal((await member.query(q())).grand.tokens,50);
+  assert.equal((await manager.query(q({station:'gamma',repo:'Sonde'}))).grand.tokens,0);
+  assert.deepEqual((await member.list()).map(t => t.name),['Two']);
+  const view = await member.dashboard();
+  assert.deepEqual(view.stations.map(s => s.name), ['beta','gamma']);
+  assert.deepEqual(view.history,[]);
+  assert.ok(!JSON.stringify(view).includes('delta'));
+  await denied(() => member.query(q({station:'alpha'})));
+  await denied(() => manager.query(q({team:hidden.id})));
+  await assert.rejects(member.query(q({compare:'team:'+one.id})));
+  await assert.rejects(member.query(q({compare:'station:delta'})));
+  const lines = q({compare:'team:'+two.id});
+  lines.append('compare','station:gamma');
+  const result = await manager.query(lines);
+  assert.deepEqual(result.comparisons.map(r=>r.grand.tokens),[50,50]);
+  assert.equal(result.grand.tokens,50);
+  assert.ok(!JSON.stringify(result).includes('requestUsage'));
+  const update = {action:'budget',revision:view.revision,id:two.id,budget:20,warningPercent:90};
+  await denied(() => member.administer(update));
+  await denied(() => manager.administer({...update,id:hidden.id}));
+  await denied(() => manager.administer({action:'delete',revision:view.revision,id:two.id}));
+  await assert.rejects(manager.administer({...update,stations:['delta']}));
+  await manager.administer(update);
+  assert.equal((await member.dashboard()).teams[0].budget,20);
+  await assert.rejects(manager.administer(update),{status:409});
+  await admin.administer({action:'role',name:'beta',role:'member'});
+  await denied(() => manager.administer({...update,revision:view.revision+1}));
+  await stop();
+  manager.collect([record('changed','Sonde',70)],r=>r.repo);
+  await listen();
+  await manager.sync();
+  await manager.sync();
+  assert.equal((await admin.query(q())).grand.tokens,250);
+  assert.equal((await manager.dashboard()).all.tokens,130);
+  assert.equal((await member.dashboard()).teams[0].budget,20);
+  assert.ok(!fs.readFileSync(at('hub/hub.sqlite')).includes('SECRET'));
+  await admin.administer({action:'delete',id:two.id,revision:view.revision+1});
+  assert.equal((await member.query(q())).grand.tokens,0);
+});
+
+hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin administration', async t => {
+  const { at, admin } = await fixture(t);
+  await upload(admin,record('one','Sonde',31));
+  const { invitation } = await admin.administer({ action:'invite', name:'reader', role:'member' });
+  for (const name of ['server.js','lib','index.html','scripts/hub.js','docs']) fs.cpSync(path.join(root,name),at(name),{recursive:true});
+  fs.symlinkSync(path.join(root,'node_modules'),at('node_modules'),'junction');
+  fs.mkdirSync(at('codex/sessions'),{recursive:true});
+  fs.mkdirSync(at('claude/projects'),{recursive:true});
+  const child=spawn(process.execPath,['server.js','--spoke',at('reader'),'--no-ai','--no-spin-check','--port','0',
+    '--root',at('codex'),'--claude-root',at('claude')],{cwd:at(''),env:{...process.env,HOME:at('')}});
+  try {
+    const base = await new Promise((resolve,reject) => {
+      let logs='';
+      child.stdout.on('data',chunk => {
+        logs+=chunk;
+        const port = parseInt(logs.split('http://localhost:')[1],10);
+        if(port) resolve('http://127.0.0.1:'+port);
+      });
+      child.stderr.on('data',chunk=>{logs+=chunk;});
+      child.once('exit',()=>reject(Error(logs)));
+    });
+    const get = async route => (await fetch(base+'/api/pilot'+route)).json();
+    assert.equal((await get('')).join,true);
+    for (const guide of ['cloudflare','team-pilot']) {
+      const response = await fetch(base+'/guides/'+guide+'.md');
+      assert.ok((await response.text()).startsWith('# '));
+    }
+    const accept = origin => fetch(base+'/api/sharing',{method:'POST',
+      headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify({action:'join',invitation})});
+    assert.equal((await accept('https://example.org')).status,403);
+    assert.equal((await accept(base)).status,200);
+    assert.equal((await accept(base)).status,403);
+    await team(admin,'Engineering',['alpha','reader'],['Sonde']);
+    assert.equal((await get('')).hub,true);
+    const sharing = await fetch(base+'/api/sharing',{ method:'POST', headers:{
+      Origin:base,'Content-Type':'application/json'}, body:JSON.stringify({action:'status'}) });
+    assert.equal(sharing.status,403);
+    assert.equal((await fetch(base+'/', { headers:{ 'cf-ray':'test' } })).status,403);
+    assert.equal((await get('/teams?list=1'))[0].name,'Engineering');
+    assert.equal((await get('/usage?group=station')).grand.tokens,31);
+    const post = origin => fetch(base+'/api/pilot/teams',{method:'POST',
+      headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify({action:'sync'})});
+    assert.equal((await post('https://example.org')).status,403);
+    assert.equal((await post(base)).status,200);
+    assert.ok((await admin.status()).stations.find(s=>s.name==='reader').received);
+    const sdk = path.join(root,'scripts/team-mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/client/');
+    if (fs.existsSync(sdk)) await t.test('MCP shares team visibility and totals without write tools', async () => {
+      const { pathToFileURL } = require('node:url');
+      const { Client } = await import(pathToFileURL(sdk+'index.js'));
+      const { StdioClientTransport } = await import(pathToFileURL(sdk+'stdio.js'));
+      const mcp = new Client({ name:'test', version:'1.0.0' });
+      await mcp.connect(new StdioClientTransport({ command:process.execPath,
+        args:[path.join(root,'scripts/team-mcp/server.mjs')], env:{BURNBOARD_PORT:new URL(base).port} }));
+      try {
+        const { tools } = await mcp.listTools();
+        assert.deepEqual(tools.map(t=>t.name).sort(), ['collector_status','cost_breakdown','reporting_teams','usage_summary']);
+        assert.ok(tools.every(t => t.annotations.readOnlyHint));
+        const call = async (name, args = {}) =>
+          JSON.parse((await mcp.callTool({ name, arguments:args })).content[0].text);
+        const visible = await call('reporting_teams');
+        assert.deepEqual(visible.map(t=>t.name), ['Engineering']);
+        assert.equal((await call('usage_summary',{team:visible[0].id})).grand.tokens,31);
+        const hidden = await team(admin,'Hidden',['alpha'],['Other']);
+        const result = await mcp.callTool({name:'cost_breakdown',arguments:{team:hidden.id}});
+        assert.equal(result.isError,true);
+      } finally { await mcp.close(); }
+    });
+  } finally {
+    if(child.exitCode === null) { child.kill(); await once(child,'exit'); }
+  }
+});

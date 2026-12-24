@@ -1,0 +1,135 @@
+# Share Burnboard over the Internet
+
+Use this setup for teammates on different networks. One computer stays online
+as the hub. The owner needs a domain with active Cloudflare DNS. Teammates
+need only Burnboard and a private invitation.
+
+```text
+LAN   Computer A  ◄────── usage ──────►  Computer B
+      Both keep a copy. Each manages its own reporting groups.
+
+WAN   Workstations ──► Cloudflare ──► connector ──► team hub
+           ▲                                          │
+           └──────── authorized reports ───────────────┘
+      One hub stores usage and applies team permissions.
+```
+
+For two computers you own on one network, use [LAN pairing](team-pilot.md).
+For a team on a private network, you can [run a hub directly](hub.md).
+Open **Teams** to compare setups. Select **Sharing setup** if already connected.
+The circled **i** buttons explain each choice. Press Escape to dismiss a tip.
+
+## Before you start
+
+- Use the same Burnboard version, Node 24 or newer and OpenSSL on each machine.
+  Run the commands below in Bash from the Burnboard directory.
+- Starting the hub also enrolls this computer as **hub-admin** and collects
+  its usage. Joining a workstation starts sharing its available history.
+  Check the transcript roots first. Only Sonde and Burnboard are named, with
+  other repositories grouped as Other. Prompts, paths, commands and provider
+  credentials stay local. See [shared fields and roles](hub.md#what-is-shared).
+- Use fresh private state directories outside the checkout. Keep your existing
+  LAN configuration for rollback. Run one sharing mode per dashboard. Stop the
+  previous dashboard first or choose a different dashboard port with `--port`.
+- Keep the dashboard and hub on loopback. Anyone who can use the local
+  dashboard has that device's permissions. Protect the OS account and backups.
+
+Install dependencies on each machine.
+
+```bash
+npm ci
+```
+
+## 1. Start the hub
+
+Run this on the computer that will stay online.
+
+```bash
+node server.js --hub "$HOME/.local/state/burnboard/hub"
+```
+
+Open [Teams](http://localhost:4317/#teams) on that computer and select
+**Cloudflare Tunnel**. Only the local hub operator sees these controls.
+
+1. **Connector** — Install cloudflared. On Linux x64 and ARM64 the wizard
+   downloads a [pinned release](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2)
+   and checks its SHA-256 digest. Elsewhere, install cloudflared 2025.4.0 or
+   later on the service's PATH and choose **Check again**. If the wizard
+   finds a supported version it advances to **Route**.
+2. **Route** — Choose one method below. Check the hostname before submitting.
+3. **Verify** — Test the public connection. Wait for **Verified** before
+   inviting anyone. This checks the path through Cloudflare and the identity
+   of this hub. A running process alone cannot confirm either.
+
+### Create a new tunnel and DNS record
+
+Use a dedicated subdomain such as **burnboard** under **example.com**.
+Create a [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens)
+with **Cloudflare Tunnel Edit** for the account and **Zone Read** and
+**DNS Edit** for this zone. Paste the token into the local wizard. Choose
+**Create tunnel and DNS**. Burnboard checks for a name conflict, creates a
+remotely managed tunnel and adds a proxied CNAME. Existing records are kept.
+The API token is used only during setup. Revoke it when finished.
+
+### Connect an existing dedicated tunnel
+
+Use only a tunnel you control. A tunnel administrator can change which local
+services the connector reaches. In Cloudflare, configure a published hostname
+with path `^/burnboard/v1$` and service `http://127.0.0.1:44320`. Return 404
+for unmatched traffic. Never point it at the dashboard (4317) or the private
+hub listener (44319). In the wizard enter the hostname and just the tunnel's
+**connector token**, omitting the install command.
+
+Both methods store the connector token in the private hub directory as
+`connector.token` with owner-only permissions. Keep this file private.
+Burnboard runs the connector itself. Avoid installing a second service
+for the same tunnel.
+
+## 2. Invite and join
+
+On the hub, select **Teams → Invite workstation**, enter a short alias and
+choose a role. Start with **Member** for read-only reports. Check that the code
+says **Internet** and shows the intended hostname. Send it privately to the
+owner. Each code works once and expires after 15 minutes. Codes made before
+verification keep their direct address. Reissue them for Internet use.
+
+On each invited workstation, start Burnboard with a new directory.
+
+```bash
+node server.js --spoke "$HOME/.local/state/burnboard/spoke"
+```
+
+Open [Teams → Join a team](http://localhost:4317/#teams), paste the code and
+confirm the destination with the administrator. Select **Join and share usage**.
+Restart with the same directory to reconnect without another invitation.
+
+Back on the hub, refresh **Teams** and create or edit a team. Select the
+workstations and repository groups it can see. Members and managers see
+shared reports only after assignment. Check freshness on both machines and
+compare **Usage & cost → Shared usage**. Reports use the hub's time zone.
+
+## Connection and recovery
+
+- **Startup** — Run the same hub command under your service manager with
+  absolute paths, a fixed working directory and time zone. An enabled connector
+  starts with the hub. Configure each workstation to start its own spoke.
+- **Test fails** — Wait for DNS, then retry. Check the token, route and
+  [outbound connectivity](https://developers.cloudflare.com/tunnel/get-started/)
+  on port 7844 from the hub. The workstations and the hub test need outbound
+  HTTPS and [WebSockets](https://developers.cloudflare.com/network/websockets/)
+  on port 443. Interactive browser challenges on this route prevent sync.
+  Opening the hostname in a browser should not show a dashboard. The relay
+  accepts only the sync protocol. Burnboard runs its own authenticated TLS
+  connection inside the WebSocket. Cloudflare can observe connection metadata.
+- **Setup interrupted** — Check Cloudflare for a partially created tunnel or
+  DNS record before retrying. The wizard attempts to remove only resources it
+  created during that attempt.
+- **Pause** stops the local connector. Remote uploads and shared reports wait.
+  **Resume** restarts it. Test again before sending new invitations.
+- **Forget locally** is available after pausing. It removes the local connection
+  and connector token. Remove the DNS record and tunnel separately in Cloudflare
+  when retiring them. Changing the hostname requires enrolling remote devices
+  again. See [migration and rollback](hub.md#migration-and-rollback).
+- **Lost device** — Revoke the workstation in Teams. Pausing the connector
+  leaves device permissions intact. See [hub administration](hub.md) for
+  certificate renewal and recovery.

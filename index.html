@@ -672,10 +672,114 @@
   <section id="tab-teams" hidden>
     <div class="ta-head">
       <div><h2>Teams</h2><span id="teamSubtitle">Manage reporting groups on this workstation.</span></div>
+      <button id="sharingOptions" aria-expanded="false" aria-controls="sharingGuide" hidden>Sharing setup</button>
+      <button id="cfOpen" hidden>Cloudflare Tunnel</button>
       <button id="teamRefresh">Refresh</button>
       <button id="teamNew" class="ta-primary" disabled>+ New team</button>
     </div>
     <p id="teamMessage" role="status"></p>
+    <section id="sharingGuide" hidden aria-labelledby="sharingTitle">
+      <h3 id="sharingTitle" tabindex="-1">Choose how to share usage</h3>
+      <p id="sharingCurrent"></p>
+      <div class="share-options">
+        <article class="ta-panel share-card" id="lanOption">
+          <div class="share-eyebrow">LAN · Local network <span hidden>Current setup</span></div>
+          <h4>Pair two computers <button data-tip="pair"></button></h4>
+          <p>For two machines you trust on the same private network.</p>
+          <div class="share-diagram" data-map="lan"></div>
+          <dl><dt>Data</dt><dd>Each computer keeps both usage histories.</dd>
+            <dt>Access</dt><dd>Both see all shared usage. Each manages its own teams and budgets.</dd>
+            <dt>Requires</dt><dd>A private network and a one-time exchange of public certificates.</dd></dl>
+          <button data-plan="lanSteps" aria-controls="lanSteps" aria-expanded="false">Pairing instructions</button>
+        </article>
+        <article class="ta-panel share-card" id="wanOption">
+          <div class="share-eyebrow">WAN · Internet <span hidden>Current setup</span></div>
+          <h4>Connect a team hub <button data-tip="wan"></button></h4>
+          <p>For teammates in different places who need shared reports.</p>
+          <div class="share-diagram" data-map="wan"></div>
+          <dl><dt>Data</dt><dd>Each workstation uploads its usage to one hub. The hub returns reports.</dd>
+            <dt>Access</dt><dd>The hub manages team membership, roles and budgets.</dd>
+            <dt>Requires</dt><dd>An online hub and a Cloudflare domain. Teammates only need Burnboard.</dd></dl>
+          <div class="share-actions">
+            <button data-plan="hostSteps" aria-controls="hostSteps" aria-expanded="false">Set up a hub</button>
+            <button data-plan="joinSteps" aria-controls="joinSteps" aria-expanded="false">Join a team</button>
+          </div>
+        </article>
+      </div>
+      <div class="share-steps ta-panel" id="lanSteps" hidden tabindex="-1">
+        <h4>LAN · Set up both computers</h4>
+        <ol><li>Choose a computer to listen for connections. Give each machine a different short name.</li>
+          <li>Follow the <a href="/guides/team-pilot.md" target="_blank" rel="noreferrer">pairing guide ↗</a> to create a private folder and certificates on each computer. Exchange only the public certificates.</li>
+          <li>Start both dashboards with the paired configuration. Check that both workstations say <b>Fresh</b> in Teams.</li></ol>
+        <pre>node server.js --pilot "$HOME/.local/state/burnboard/pilot"</pre>
+      </div>
+      <div class="share-steps ta-panel" id="hostSteps" hidden tabindex="-1">
+        <h4>WAN · On the computer that stays online</h4>
+        <p>Use Node 24 or later and OpenSSL. Run from the Burnboard directory after installing dependencies. Stop the previous instance on this port first. The host contributes its own usage as <b>hub-admin</b>.</p>
+        <pre>node server.js --hub "$HOME/.local/state/burnboard/hub"</pre>
+        <ol><li>Open <b>Teams → Cloudflare Tunnel</b> on the hub and follow the connector, route and verification steps.</li>
+          <li>Once verified, choose <b>Invite workstation</b> and send each code privately.</li>
+          <li>Add enrolled workstations to a team and select which repositories they can see.</li></ol>
+        <a href="/guides/cloudflare.md" target="_blank" rel="noreferrer">Open setup and recovery guide ↗</a>
+      </div>
+      <div class="share-steps ta-panel" id="joinSteps" hidden tabindex="-1">
+        <h4>WAN · On a teammate’s workstation</h4>
+        <p>Ask your administrator for an invitation. Use Node 24 or later and OpenSSL. Start Burnboard in workstation mode with a new private folder.</p>
+        <pre>node server.js --spoke "$HOME/.local/state/burnboard/spoke"</pre>
+        <p>Go to <b>Teams → Join a team</b>. Check the destination and approve sharing. No Cloudflare account or connector is needed here.</p>
+      </div>
+      <p class="share-privacy"><b>In both modes</b> Prompts, commands, paths and credentials stay local. <button data-tip="privacy"></button></p>
+    </section>
+    <form class="ta-panel cf-form" id="joinSpoke" hidden>
+      <h3>Join a team <button data-tip="join"></button></h3>
+      <div class="share-diagram" data-map="join"></div>
+      <p>Paste a single-use invitation from a trusted administrator. Check the destination before sharing your history.</p>
+      <label>Invitation<textarea name="invitation" rows="3" required spellcheck="false" autocomplete="off" maxlength="8192"></textarea></label>
+      <p id="joinDestination" role="status"></p>
+      <p>Share usage history, model names and token counts for Sonde, Burnboard and Other. Prompts, paths, commands and credentials stay local.</p>
+      <button class="ta-primary" disabled>Join and share usage</button>
+    </form>
+    <dialog id="cfWizard" class="cf-form" aria-labelledby="cfTitle">
+      <div class="ta-head"><h2 id="cfTitle">Cloudflare Tunnel</h2><button id="cfClose" aria-label="Close tunnel settings">Close</button></div>
+      <div class="share-diagram" data-map="operator"></div>
+      <ol id="cfSteps"><li>1 · Connector</li><li>2 · Route</li><li>3 · Verify</li></ol>
+      <div id="cfInstall" hidden>
+        <h3>Connect this hub to Cloudflare <button data-tip="connector"></button></h3>
+        <p>Only the hub needs cloudflared. Burnboard starts it automatically with the hub. Teammates can join from their local dashboard.</p>
+        <p id="cfVersion"></p>
+        <div class="ta-actions"><button data-cf="status">Check again</button><button class="ta-primary" data-cf="install">Install connector</button></div>
+      </div>
+      <form id="cfRoute" hidden>
+        <div>Setup method <button data-tip="method"></button></div><label><select name="method" aria-label="Setup method">
+          <option value="publish">Create a tunnel and DNS record</option>
+          <option value="attach">Connect an existing dedicated tunnel</option>
+        </select></label>
+        <div id="cfDomain">
+          <label>Subdomain<input name="label" value="burnboard" required maxlength="63"></label>
+          <label>Cloudflare domain<input name="domain" placeholder="example.com" required maxlength="189"></label>
+        </div>
+        <label id="cfManual" hidden>Public hostname<input name="hostname" placeholder="burnboard.example.com" required></label>
+        <p id="cfPreview"></p>
+        <div><label for="cfSecret" id="cfTokenLabel">API token</label> <button data-tip="token"></button></div><input id="cfSecret" name="token" type="password" required autocomplete="off" spellcheck="false" maxlength="4096">
+        <p id="cfHelp"></p>
+        <a id="cfDocs" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">Create a scoped API token ↗</a>
+        <div class="ta-actions"><button class="ta-primary" id="cfPublish">Create tunnel and DNS</button></div>
+      </form>
+      <div id="cfHealth" hidden>
+        <h3 id="cfHostname"></h3>
+        <dl><dt>Connector</dt><dd id="cfRunning"></dd><dt>Public connection <button data-tip="test"></button></dt><dd id="cfCheck"></dd>
+          <dt>New invitations <button data-tip="access"></button></dt><dd id="cfInvites"></dd></dl>
+        <p id="cfAdvice"></p>
+        <div class="ta-actions">
+          <button data-cf="forget">Forget locally</button>
+          <button data-cf="pause">Pause tunnel</button>
+          <button data-cf="resume">Resume tunnel</button>
+          <button class="ta-primary" data-cf="test">Test connection</button>
+        </div>
+      </div>
+      <p id="cfNotice" role="status"></p>
+      <small>The public route accepts encrypted Burnboard connections only. This dashboard stays on localhost.</small>
+    </dialog>
     <div id="teamBody" hidden>
       <div id="teamSummary"></div>
       <div id="budgetAlerts" role="status" hidden></div>
@@ -686,22 +790,45 @@
       <div id="teamRows" class="ta-panel"></div>
       <p class="ta-note">Projections use the last 7 complete days of priced requests. Teams can overlap. The combined total counts each request once.</p>
       <div class="ta-head">
-        <h3>Workstations</h3>
+        <h3>Workstations <button data-tip="sync"></button></h3>
         <span id="teamSyncState"></span>
+        <button id="hubInvite" hidden>Invite workstation</button>
         <button id="teamPause" hidden></button>
         <button id="teamSync" hidden>Sync now</button>
       </div>
+      <div id="hubPending" hidden></div>
       <div id="teamStations"></div>
       <p id="teamSyncNote" class="ta-note"></p>
       <details class="ta-panel"><summary>Recent changes on this workstation</summary><div id="teamHistory"></div></details>
     </div>
+    <dialog id="hubEnrollment" aria-labelledby="hubTitle">
+      <h2 id="hubTitle">Invite workstation <button data-tip="role"></button></h2>
+      <form id="hubForm">
+        <p class="ta-note">Use a short alias visible to teammates. A replacement for a revoked device inherits its history and team memberships.</p>
+        <label>Workstation<input name="station" type="text" placeholder="e.g. studio-linux" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" autocomplete="off"></label>
+        <label>Access<select name="access">
+          <option value="member">Member · View assigned teams</option>
+          <option value="manager">Manager · Also manage their budgets</option>
+          <option value="admin">Admin · All usage, teams and devices</option>
+        </select></label>
+        <p class="ta-note">The invitation expires in 15 minutes. A new invitation for this name cancels the previous one.</p>
+        <p id="hubError" role="alert"></p>
+        <div class="ta-actions"><button type="button" id="hubCancel">Cancel</button><button class="ta-primary">Create invitation</button></div>
+      </form>
+      <div id="hubTicket" hidden>
+        <p id="hubInviteRoute"></p>
+        <p class="ta-note">This code works once and expires in 15 minutes. Send it privately. The owner can paste it in Teams → Join a team on their workstation. After enrollment, add the workstation to a team.</p>
+        <textarea readonly rows="4" aria-label="Invitation code" spellcheck="false"></textarea>
+        <div class="ta-actions"><button id="hubCopy">Copy invitation</button><button class="ta-primary" id="hubDone">Done</button></div>
+      </div>
+    </dialog>
     <dialog id="teamEditor" aria-labelledby="teamTitle">
       <form id="teamForm">
         <h2 id="teamTitle">New team</h2>
         <p class="ta-note">Choose which shared records count toward this team. These settings stay on this workstation and do not change sharing or access.</p>
         <label>Team name<input name="teamName" type="text" maxlength="60" required autofocus placeholder="e.g. Engineering"></label>
         <fieldset><legend>Workstations</legend><div id="teamDevices"></div></fieldset>
-        <fieldset><legend>Repositories</legend><div id="teamRepos"></div>
+        <fieldset><legend>Repositories <button data-tip="repos"></button></legend><div id="teamRepos"></div>
           <small>Other includes all unnamed repositories.</small></fieldset>
         <label>30-day budget in USD <small>(optional)</small><input name="budget" type="number" min="0.01" step="0.01" max="1000000000" placeholder="No budget"></label>
         <label id="teamWarning" hidden>Warn at (% of budget)<input name="warningPercent" type="number" min="1" max="99" step="1" required></label>
@@ -813,6 +940,8 @@
 
 <script src="/compare.js"></script>
 <script src="/usage.js"></script>
+<script src="/sharing-guide.js"></script>
+<script src="/sharing.js"></script>
 <script src="/teams.js"></script>
 <script src="/progress.js"></script>
 <script src="/spin-activity.js"></script>

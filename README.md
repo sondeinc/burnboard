@@ -10,8 +10,18 @@ and [Claude Code](https://claude.com/claude-code), side by side.**
 
 burnboard tails the JSONL session transcripts both tools write locally — Codex to
 `~/.codex/sessions/`, Claude Code to `~/.claude/projects/` — and turns them into a local web
-dashboard. By default, usage stays on this machine. The optional [two-workstation pilot](docs/team-pilot.md) shares restricted usage records between a trusted pair and offers read-only MCP reports. Its [Teams console](docs/team-pilot.md#teams-console) groups workstations and repositories, tracks budgets and monitors sync health. One required dependency
-for local MessagePack caching; an optional tokenizer for offline text counts.
+dashboard. By default, usage stays on this machine.
+
+Open **Teams** to compare two ways to share usage. Select a circled **i** for setup tips.
+
+- **[LAN pairing](docs/team-pilot.md)** mirrors usage between two trusted computers.
+  Each keeps its own reporting groups and budgets.
+- **[WAN team hub](docs/cloudflare.md)** connects workstations over the Internet
+  through Cloudflare Tunnel. The hub controls team access, roles and budgets.
+  You can also [run the hub on a private network](docs/hub.md) without Cloudflare.
+
+Both modes offer read-only MCP reports. Burnboard uses MessagePack for caching,
+WebSockets for tunnel connections and an optional tokenizer for offline text counts.
 
 Every view carries an **All agents / Codex / Claude Code** toggle and its own **repository picker**:
 see one tool or one codebase in isolation, or everything together in a single combined view with
