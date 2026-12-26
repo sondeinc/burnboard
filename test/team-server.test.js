@@ -47,8 +47,11 @@ test('only local dashboard writes can change settings, pause exchanges and resum
     agent:false,path:'/api/pilot/teams'},res=>{
     res.resume();assert.equal(res.statusCode,404);resolve();
   }).on('error',reject));
-  async function start() {
-    child=spawn(process.execPath,['server.js','--pilot',dir,'--no-ai','--no-spin-check','--port','0',
+  async function stop() {
+    const done = once(child,'exit'); child.kill(); await done;
+  }
+  async function start(...flags) {
+    child=spawn(process.execPath,['server.js',...flags,'--no-ai','--no-spin-check','--port','0',
       '--root',file('codex'),'--claude-root',file('claude'), '--antigravity-root', file('antigravity')],{cwd:dir,env:{...process.env,HOME:dir}});
     return new Promise((resolve,reject)=>{
       let logs='';
@@ -61,7 +64,11 @@ test('only local dashboard writes can change settings, pause exchanges and resum
       child.once('exit',()=>reject(Error(logs)));
     });
   }
-  let base=await start();
+  let base=await start('--pilot',dir);
+  const sharing = async () => (await fetch(base+'/api/sharing')).json();
+  const change = (action, origin=base) => fetch(base+'/api/sharing',{method:'POST',
+    headers:{Origin:origin,'Content-Type':'application/json'}, body:JSON.stringify({action,mode:'pilot'})});
+  assert.equal((await sharing()).mode,'pilot');
   const route='/api/pilot/teams';
   const get=async()=> (await fetch(base+route)).json();
   const post=(data,headers={})=>fetch(base+route,{method:'POST',body:JSON.stringify(data),
@@ -75,15 +82,18 @@ test('only local dashboard writes can change settings, pause exchanges and resum
   assert.equal((await get()).teams.length,1);
   const listing=await (await fetch(base+route+'?list=1')).json();
   assert.deepEqual(listing,[{id:listing[0].id,name:'Internal',stations:['a'],repos:['Other']}]);
-  for(let i=0;i<100 && !(await get()).stations[1].received;i++) await new Promise(r=>setTimeout(r,30));
+  // The first response arrives before the matching outbound PUT completes.
+  for(let i=0;i<100 && !(await sharing()).lastSync;i++) await new Promise(r=>setTimeout(r,30));
+  assert.ok((await sharing()).lastSync);
   const initial=await get();
   assert.ok(initial.stations[1].received);
   assert.ok(initial.expires.every(at=>at>Date.now()));
   assert.equal((await post({action:'pause',revision:1})).status,200);
-  const done=once(child,'exit'); child.kill(); await done;
+  await stop();
   peer.collect([],()=>null);
   base=await start();
   assert.equal((await get()).paused,true);
+  assert.equal((await sharing()).paused,true);
   assert.equal((await post({action:'sync'})).status,409);
   assert.equal((await get()).stations[1].received,initial.stations[1].received);
   const resumed=await (await post({action:'resume',revision:2})).json();
@@ -112,4 +122,19 @@ test('only local dashboard writes can change settings, pause exchanges and resum
   assert.equal((await post({action:'edit',revision:4,id,team:{...team,budget:null}})).status,200);
   assert.deepEqual(await alerts(), {count:0,reached:false});
   assert.equal(peer.dashboard().teams.length,0);
+  assert.equal((await change('disable','https://example.com')).status,403);
+  assert.equal((await change('disable')).status,200);
+  assert.equal((await sharing()).mode,'standalone');
+  assert.equal((await fetch(base+route)).status,404);
+  assert.equal((await (await fetch(compare)).json()).enabled,false);
+  await stop();
+  base=await start('--pilot',dir);
+  assert.equal((await sharing()).mode,'standalone', 'old service flags must not override opt-out');
+  assert.equal((await change('enable')).status,200);
+  assert.equal((await get()).teams[0].id,id);
+  assert.equal((await change('disable')).status,200);
+  await stop();
+  base=await start();
+  assert.equal((await sharing()).mode,'standalone');
+  assert.equal(fs.statSync(file('.local/state/burnboard/sharing-0.json')).mode & 0o777,0o600);
 });

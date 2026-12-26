@@ -12,7 +12,8 @@ burnboard tails the JSONL session transcripts these tools write locally — Code
 `~/.codex/sessions/`, Claude Code to `~/.claude/projects/`, Antigravity to `~/.gemini/` — and turns
 them into a local web dashboard. By default, usage stays on this machine.
 
-Open **Teams** to compare ways to share usage. Select a circled **i** for setup tips.
+Start Burnboard the same way every time. **Live activity** shows the sharing
+status. Select it to open **Teams** and change how this workstation shares usage.
 
 - **[LAN team hub](docs/hub.md)** lets workstations connect directly to one private
   hub that manages roles, teams and budgets.
@@ -81,6 +82,41 @@ Options: `--port 8080`, `--root /path/to/.codex`, `--claude-root /path/to/.claud
 a Codex or Claude Code agent to analyze the evidence behind a token-usage finding. Burnboard will
 not launch an agent or spend tokens on your behalf; the dashboard and its measured findings still
 work.
+
+### Change sharing without restarting
+
+A fresh dashboard starts **Standalone · Sharing off**. On **Live activity**,
+select the sharing indicator to open **Teams**. Sharing requires Node 24 or
+newer and OpenSSL. Check **Data folders** before enabling it. The first sync
+includes all available usage history from those folders.
+
+- **Join a team** with a trusted hub invitation, or **Reconnect to hub** with the saved enrollment.
+- **Host a hub** on this machine to run the local hub, contribute usage and optionally configure Cloudflare. Use the [private hub guide](docs/hub.md) for a dedicated LAN listener.
+- **Pair computers** opens the certificate setup guide. Once paired, select **Enable peer sharing** on both computers.
+- **Turn off sharing** stops uploads, reports and any listener hosted by this dashboard. Stopping an integrated hub also disconnects its teammates and tunnel. A separately managed hub continues running.
+
+Switch off before changing modes. The dashboard refreshes automatically.
+Enrollment, hub assignments and previous uploads are retained. Reconnecting
+backfills usage collected while disconnected. Hub admins manage access and
+revocation separately. Peer reporting groups are private filters. The home
+indicator shows the last exchange state, including pending, paused, stale or
+failed sync. **Sharing usage** confirms a recent exchange. For hub connections
+the indicator also shows the last known number of assigned teams when available.
+Even an unassigned workstation can upload usage. Check **Teams** for other
+stations’ freshness.
+[Live thread content stays local](docs/live-sharing.md).
+
+Burnboard remembers the choice per OS account and dashboard port in
+`~/.local/state/burnboard/sharing-<port>.json`. Keep the same port, user and
+transcript roots across restarts. Default private directories are `hub`,
+`spoke` and `pilot` alongside that file. Use one dashboard per state directory.
+If you already run with `--hub`, `--spoke` or `--pilot`, the first startup
+imports that directory and mode. After that, the saved choice wins even if a
+service manager still passes the old flag. You can remove the flag. Without a
+saved choice or startup flag, existing credentials alone never enable sharing.
+If restore fails, use **Teams** to retry or **Keep standalone** to clear the
+saved mode. To change a custom directory, turn off sharing, stop the dashboard
+and update the matching absolute path under `dirs` in the settings file.
 
 ### Optional offline text-token counting
 
@@ -181,7 +217,7 @@ Antigravity release could have the same effect.
 
 ## What it shows
 
-Start with **Live activity** to see what is running or needs attention. Choose **Usage & cost** for totals, comparisons and account limits. **History** lists past sessions. The other tabs are **Investigate**, **Worktrees**, **Trends**, **Agents** and **Economy**. The pilot also adds **Teams**.
+Start with **Live activity** to see what is running or needs attention. Choose **Usage & cost** for totals, comparisons and account limits. **History** lists past sessions. The other tabs are **Investigate**, **Worktrees**, **Trends**, **Agents** and **Economy**. **Teams** manages sharing and reporting groups.
 
 ### Investigate
 

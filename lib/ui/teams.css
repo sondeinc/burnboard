@@ -221,3 +221,14 @@ body:has(#tab-teams:not([hidden])) #srcSeg { display:none }
   .net-node svg { width:26px }
   #sharingNetwork figcaption { text-align:left }
 }
+
+#sharingStatus { color:var(--fg); font-weight:600 }
+#sharingStatus::before { content:""; display:inline-block; width:8px; height:8px; margin-right:7px; border-radius:50%; background:var(--dim) }
+#sharingStatus[data-state="sharing"]::before { background:var(--green) }
+#sharingStatus[data-state="warning"]::before { background:var(--yellow) }
+#membership { padding:16px 18px; margin:16px 0 }
+#membership .ta-head, #membershipMessage:empty { margin:0 }
+#membership .ta-head div { flex:1 1 320px }
+#membershipDetail { margin-top:5px; line-height:1.5 }
+#membershipMessage { color:var(--yellow); margin:10px 0 0 }
+#tab-teams #joinSpoke { margin:16px 0 }

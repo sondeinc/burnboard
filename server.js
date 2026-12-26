@@ -31,15 +31,8 @@ function argVal(name, def) {
 }
 // Every value of a flag that can be repeated.
 const argAll = name => args.flatMap((arg, i) => arg === name && args[i + 1] ? [args[i + 1]] : []);
-// Sharing requires an explicit, private configuration directory.
-const pilotDir = argVal('--pilot', null);
-const spokeDir = argVal('--spoke', null);
-const hubDir = argVal('--hub', null);
-if ([pilotDir, spokeDir, hubDir].filter(Boolean).length > 1)
-  throw Error('Choose one sharing mode: --pilot, --hub or --spoke.');
-let pilot = pilotDir ? require('./lib/pilot/sync').start(pilotDir) : null;
-if (spokeDir && fs.existsSync(path.join(spokeDir,'spoke.json'))) pilot = require('./lib/hub/spoke').start(spokeDir);
 const PORT = parseInt(argVal('--port', process.env.PORT || '4317'), 10);
+const sharing = require('./lib/sharing').createSharing(PORT, argVal, refreshRollups);
 // Spin watch setup check: printed after the startup banner (see
 // lib/spin-setup.js). --spin-check-only prints it and exits, non-zero when
 // something is missing; --no-spin-check skips it.
@@ -413,7 +406,7 @@ function timeline(uuid) {
 // trends — per-session rollups aggregated over day / week / month
 // ---------------------------------------------------------------------------
 let rollupCache = null;           // { sessions: Map<id, rec> }
-let building = false;
+let building = null;
 let rollupReady = false;
 let buildProgress = { done: 0, total: 0 };
 
@@ -424,11 +417,13 @@ function loadRollupCache() {
   rollupCache = { sessions: rollupStore.load() };
 }
 
-async function refreshRollups() {
-  if (!rollupCache) loadRollupCache();
-  if (building) return;
-  building = true;
-  try {
+// A newly enabled collector must wait for an already running scan too.
+function refreshRollups() {
+  if (!building) building = scanRollups().finally(() => { building = null; });
+  return building;
+
+  async function scanRollups() {
+    if (!rollupCache) loadRollupCache();
     const files = allSessionFiles();
     const passes = new Map(SOURCES.map(s => [s, s.createRollupPass?.()]));
     buildProgress = { done: 0, total: files.length };
@@ -461,12 +456,11 @@ async function refreshRollups() {
     // Retry only failed session writes, even if no transcript changed this tick.
     rollupStore.save();
     rollupReady = true;
+    const pilot = sharing.active;
     if (pilot) {
       try { pilot.collect(rollupCache.sessions.values(), repoKeyOf); }
       catch (e) { console.error('Pilot collection failed', e.code || 'invalid record'); }
     }
-  } finally {
-    building = false;
   }
 }
 
@@ -2028,31 +2022,22 @@ async function teamsApi(req, res, url) {
       (req.method !== 'GET' && req.headers.origin !== 'http://' + host))
     return json(res, 403, { error: 'Open Teams on the local dashboard.' });
   if (url.pathname === '/api/sharing') {
+    if (req.method === 'GET') return json(res, 200, sharing.status());
     if (req.method !== 'POST' || !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
       return json(res, 405, { error:'Use a JSON POST.' });
     const cmd = await readJsonBody(req, 12288);
-    if (pilot?.setup) return json(res, 200, await pilot.setup(cmd));
-    if (!pilot && spokeDir && cmd.action === 'join' && typeof cmd.invitation === 'string') {
-      try {
-        await require('./scripts/hub').join(spokeDir, cmd.invitation.trim());
-      } catch (error) {
-        if (require('./lib/hub/relay').dnsFailure(error))
-          return json(res, 503, {error:'DNS could not find the hub after retries. Check the hostname and try this invitation again in a minute.'});
-        return json(res, 400, {error:'Check the invitation, connection, OpenSSL and empty spoke directory. Expired codes need a new invitation.'});
-      }
-      pilot = require('./lib/hub/spoke').start(spokeDir);
-      startCollector();
-      return json(res, 200, {joined:true});
-    }
-    return json(res, 403, {error:'Use the hub host to configure sharing.'});
+    return json(res, 200, await sharing.command(cmd));
   }
+  const pilot = sharing.active;
   if (!pilot) return json(res, 404, { error: 'Team sharing is disabled.' });
   if (req.method === 'GET' && url.searchParams.has('list')) return json(res, 200, await pilot.list());
   if (req.method === 'GET' && url.searchParams.has('alerts')) return json(res, 200, await pilot.alerts());
   if (req.method === 'POST') {
     if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
       return json(res, 415, { error: 'JSON required.' });
-    const result = await pilot.administer(await readJsonBody(req, 8192));
+    const command = await readJsonBody(req, 8192);
+    if (pilot !== sharing.active) return json(res, 409, { error:'Sharing changed. Refresh and retry.' });
+    const result = await pilot.administer(command);
     // Return a one-time invitation directly. Do not lose it to a failed refresh.
     if (result?.invitation) return json(res, 200, result);
   } else if (req.method !== 'GET') return json(res, 405, { error: 'Use GET or POST.' });
@@ -2065,10 +2050,16 @@ function json(res, code, obj) {
   res.end(body);
 }
 
+let startup;
 const server = http.createServer((req, res) => {
+  if (startup) startup.then(() => handleRequest(req, res));
+  else handleRequest(req, res);
+});
+
+function handleRequest(req, res) {
   // A mistakenly configured Cloudflare origin must never serve the local UI.
-  if ((hubDir || spokeDir) && (req.headers['cf-ray'] || req.headers['cf-connecting-ip'] ||
-      !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')))
+  if (req.headers['cf-ray'] || req.headers['cf-connecting-ip'] ||
+      !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || ''))
     return json(res, 403, { error:'Open the local dashboard directly.' });
   const url = new URL(req.url, 'http://localhost');
   const pathn = url.pathname;
@@ -2103,7 +2094,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathn === '/' || pathn === '/index.html') {
-    if (pilot || spokeDir) res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-Frame-Options', 'DENY');
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(readIndex());
     return;
@@ -2156,7 +2147,8 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathn === '/api/pilot' || pathn === '/api/pilot/usage') {
-    if (!pilot) return json(res, 200, { enabled: false, join:!!spokeDir });
+    const pilot = sharing.active;
+    if (!pilot) return json(res, 200, { enabled:false, join:!sharing.status().enrolled });
     const host = req.headers.host;
     if (req.method !== 'GET' || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
         (req.headers.origin && req.headers.origin !== 'http://' + host) ||
@@ -2312,7 +2304,7 @@ const server = http.createServer((req, res) => {
 
   res.writeHead(404, { 'Content-Type': 'text/plain' });
   res.end('not found');
-});
+}
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
@@ -2323,28 +2315,17 @@ server.on('error', (err) => {
   throw err;
 });
 
-function startCollector() {
-  // Work even when no browser is connected. Never sync a partial scan.
-  const tick = async () => {
-    if (building) return;
-    try { await refreshRollups(); await pilot.sync(); }
-    catch (e) { console.error('Pilot refresh failed', e.code || 'scan error'); }
-  };
-  setInterval(tick, 60000).unref();
-  tick();
-}
-
-async function boot() {
-  if (hubDir) {
-    process.once('SIGINT', () => process.exit(130));
-    process.once('SIGTERM', () => process.exit(143));
-    pilot = await require('./lib/hub/setup').host(path.resolve(hubDir));
-  }
-  server.listen(PORT, '127.0.0.1', started);
-}
-boot().catch(err => { console.error('Could not start Burnboard:', err.message); process.exit(1); });
+// Bind first, so a second process cannot start sharing before discovering
+// that another dashboard already owns this port.
+process.once('SIGINT', () => process.exit(130));
+process.once('SIGTERM', () => process.exit(143));
+server.listen(PORT, '127.0.0.1', async () => {
+  startup = sharing.restore();
+  await startup;
+  startup = null;
+  started();
+});
 function started() {
-  if (pilot) startCollector();
   console.log(`burnboard`);
   for (const s of presentSources()) {
     for (const folder of s.folders()) {

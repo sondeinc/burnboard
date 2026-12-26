@@ -1,5 +1,13 @@
 # Burnboard release notes
 
+## Unreleased · Sharing controls
+
+Select the sharing indicator on **Live activity** to join a hub, host one,
+enable a configured peer pair or turn off sharing. Burnboard remembers your
+choice on this dashboard port. The indicator distinguishes successful sync
+from pending, paused, stale and failed exchanges. [Setup and migration](../README.md#change-sharing-without-restarting)
+cover existing service flags, retained history and enrollment.
+
 ## Unreleased · Several data folders
 
 Repeat `--root`, `--claude-root` or `--antigravity-root` to read more than one
