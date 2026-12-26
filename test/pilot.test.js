@@ -9,6 +9,7 @@ const { once } = require('node:events');
 const { execFileSync } = require('node:child_process');
 const { X509Certificate } = require('node:crypto');
 const { project, validate, hash } = require('../lib/pilot/records');
+const { predateSources } = require('./antigravity-helpers');
 const pilot = Number(process.versions.node.split('.')[0]) >= 22 ? test : test.skip;
 const open = (...args) => require('../lib/pilot/store').openStore(...args);
 const query = opts => new URLSearchParams({ range:'all', subagents:1, ...opts });
@@ -17,6 +18,11 @@ function session(id, source = 'codex', tokens = 100) {
   return { id, source, startedAt:new Date(at).toISOString(), repo:'private/project', prompt:'SECRET',
     requestUsage:[{ at, tokens, cls:{i:tokens - 20, cr:10, cc:5, ccLong:3, o:5}, reasoning:1,
       model:source === 'codex' ? 'gpt-6.3-astra' : 'claude-opus-5-6', bases:['SECRET'] }] };
+}
+function antigravity(id, tokens = 100) {
+  const s = session(id,'antigravity',tokens);
+  s.requestUsage[0].model = 'gemini-4-hydrogen';
+  return s;
 }
 const collect = (store, records) => store.collect(records,r => r.repo);
 test('pilot records expose only approved dimensions and reject unexpected fields', () => {
@@ -63,6 +69,33 @@ pilot('pilot snapshots deduplicate copies, reconcile corrected records and rejec
   assert.equal(a.query(query({source:'claude'})).grand.tokens,200);
 });
 
+pilot('Antigravity usage is shared with current peers and withheld from older ones', () => {
+  const a=open(':memory:','a','b'),b=open(':memory:','b','a');
+  try {
+    const mixed = antigravity('mixed',300);
+    mixed.source = 'codex';
+    collect(a,[session('1'),antigravity('2',200),mixed]);
+    collect(b,[]);
+    b.accept(a.batch([]));
+    const all = b.query(query({group:'provider'}));
+    assert.deepEqual(all.rows.map(r=>[r.label,r.tokens]).sort(),[['Antigravity',200],['Codex',400]]);
+    assert.equal(b.query(query({source:'antigravity'})).grand.tokens,200);
+    assert.equal(all.grand.unpriced,0);
+
+    const old = a.batch([],true);
+    assert.deepEqual(old.changed.map(r=>r.source),['codex','codex']);
+    assert.deepEqual(old.changed.map(r=>r.requestUsage[0].model).sort(),['gpt-6.3-astra','unknown']);
+    assert.equal(old.revisions.length,2);
+    const c=open(':memory:','c','a');
+    try {
+      collect(c,[]);
+      c.accept(old);
+      assert.equal(c.query(query()).grand.tokens,400);
+      assert.deepEqual(a.batch(c.known(),true).changed,[],'older peers are not sent the same records again');
+    } finally { c.close(); }
+  } finally { a.close();b.close(); }
+});
+
 pilot('two pinned peers backfill, recover from disconnect and keep private routes inaccessible', async t => {
   const { listen, exchange }=require('../lib/pilot/sync');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bb-pair-'));
@@ -102,6 +135,17 @@ pilot('two pinned peers backfill, recover from disconnect and keep private route
   await exchange(a,options);
   await exchange(a,options);
   assert.equal(b.query(query()).grand.tokens,300);
+
+  collect(a,[session('1'),antigravity('4')]);collect(b,[session('2','claude'),antigravity('5')]);
+  await exchange(a,options);
+  assert.equal(a.query(query({source:'antigravity'})).grand.tokens,200);
+  assert.equal(b.query(query({source:'antigravity'})).grand.tokens,200);
+  predateSources(server);
+  collect(a,[session('1'),antigravity('4')]);collect(b,[session('2','claude'),antigravity('5')]);
+  await exchange(a,options);
+  assert.equal(a.query(query({source:'antigravity'})).grand.tokens,100,'the reply to an older caller is filtered');
+  assert.equal(b.query(query({source:'antigravity'})).grand.tokens,100,'the upload to an older peer is filtered');
+  assert.equal(b.query(query({source:'codex'})).grand.tokens,100,'other usage keeps syncing');
 });
 
 pilot('local reporting teams survive restarts and match Usage without inflating combined totals', t => {

@@ -45,7 +45,7 @@ test('investigation API is local-only and its opt-in stream commits appended eve
   const at = new Date().toISOString();
   const row = text => JSON.stringify({ type: 'response_item', timestamp: new Date().toISOString(), payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } });
   fs.writeFileSync(file, JSON.stringify({ type: 'session_meta', timestamp: at, payload: { id: 'live-one', cwd: '/repo/.worktrees/live' } }) + '\n' + row('before monitor') + '\n');
-  const child = spawn(process.execPath, [path.join(dir, 'server.js'), '--no-ai', '--port', '0', '--root', codexRoot, '--claude-root', claudeRoot], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [path.join(dir, 'server.js'), '--no-ai', '--port', '0', '--root', codexRoot, '--claude-root', claudeRoot, '--antigravity-root', path.join(dir, 'antigravity')], { stdio: ['ignore', 'pipe', 'pipe'] });
   const exited = once(child, 'exit'); let logs = '';
   t.after(async () => {
     child.kill(); await exited; fs.rmSync(dir, { recursive: true, force: true });

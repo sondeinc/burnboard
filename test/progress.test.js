@@ -185,7 +185,7 @@ test('the progress endpoint is loopback-only, never starts work, and has a stabl
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, 'codex', 'sessions'), { recursive: true }); fs.mkdirSync(path.join(dir, 'claude', 'projects'), { recursive: true });
   const env = { ...process.env, HOME: dir, BURNBOARD_SPIN_STATE: path.join(dir, 'state'), BURNBOARD_SPIN_CONFIG: path.join(dir, 'spin.json') };
-  const child = spawn(process.execPath, [path.resolve(__dirname, '..', 'server.js'), '--no-ai', '--port', '0', '--root', path.join(dir, 'codex'), '--claude-root', path.join(dir, 'claude')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [path.resolve(__dirname, '..', 'server.js'), '--no-ai', '--port', '0', '--root', path.join(dir, 'codex'), '--claude-root', path.join(dir, 'claude'), '--antigravity-root', path.join(dir, 'antigravity')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   const exited = once(child, 'exit'); let logs = '';
   t.after(async () => { child.kill(); await exited; });
   const base = await new Promise((resolve, reject) => {

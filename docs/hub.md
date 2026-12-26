@@ -161,6 +161,14 @@ subagents included, compare individual workstations and review duplicate counts.
 To roll back, stop spoke mode and restore each previous pilot command. Stop the
 hub if unused. Switching modes does not erase previously shared records.
 
+### Antigravity and older releases
+
+Update the hub before its spokes. A hub on a release without Antigravity support
+rejects any upload that contains it, so spokes leave those sessions out until the
+hub is updated and keep sending everything else. Do not move a hub back to an
+older release once it has stored Antigravity usage. That release cannot open the
+stored records. An older spoke can join an updated hub without changes.
+
 ## Operations
 
 - The hub and spokes use TLS 1.3. Enrollment accepts a new self-signed client

@@ -53,7 +53,7 @@ async function fixture(t) {
     return s;
   }
   const admin = await enroll('alpha', devices.invite('operator','alpha','admin'));
-  return { at, admin, enroll, db, devices, listen, stop };
+  return { at, admin, enroll, db, devices, listen, stop, server:() => server };
 }
 
 const now = Date.now()-60000;
@@ -66,6 +66,20 @@ async function upload(s, ...rows) {
   await s.sync();
   assert.equal((await s.dashboard()).failed, false);
 }
+hubTest('spokes share Antigravity usage with a current hub and withhold it from an older one', async t => {
+  const f = await fixture(t);
+  const agy = record('agy','Sonde',200);
+  agy.source = 'antigravity';
+  agy.requestUsage[0].model = 'gemini-4-hydrogen';
+  const tokens = async source => (await f.admin.query(q({ source }))).grand.tokens;
+  await upload(f.admin, record('one','Sonde',100), agy);
+  assert.equal(await tokens('antigravity'),200);
+  require('./antigravity-helpers').predateSources(f.server());
+  await upload(f.admin, record('one','Sonde',150), agy);
+  assert.equal(await tokens('codex'),150);
+  assert.equal(await tokens('antigravity'),0);
+});
+
 async function team(admin, name, stations, repos) {
   const { revision } = await admin.dashboard();
   await admin.administer({ action:'create', revision, team:{name,stations,repos,budget:null} });
@@ -188,7 +202,7 @@ hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin ad
   fs.mkdirSync(at('codex/sessions'),{recursive:true});
   fs.mkdirSync(at('claude/projects'),{recursive:true});
   const child=spawn(process.execPath,['server.js','--spoke',at('reader'),'--no-ai','--no-spin-check','--port','0',
-    '--root',at('codex'),'--claude-root',at('claude')],{cwd:at(''),env:{...process.env,HOME:at('')}});
+    '--root',at('codex'),'--claude-root',at('claude'), '--antigravity-root', at('antigravity')],{cwd:at(''),env:{...process.env,HOME:at('')}});
   try {
     const base = await new Promise((resolve,reject) => {
       let logs='';

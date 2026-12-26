@@ -16,7 +16,9 @@ test('--no-ai server serves local counting metadata and refuses model analysis',
   fs.mkdirSync(path.join(dir, 'codex', 'sessions'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'claude', 'projects'), { recursive: true });
   const child = spawn(process.execPath, [path.join(dir, 'server.js'), '--no-ai', '--local-tokens', '--port', '0',
-    '--root', path.join(dir, 'codex'), '--claude-root', path.join(dir, 'claude')], { stdio: ['ignore', 'pipe', 'pipe'] });
+    '--root', path.join(dir, 'codex'), '--claude-root', path.join(dir, 'claude')], { stdio: ['ignore', 'pipe', 'pipe'],
+    // No Antigravity folder and no flag for one: it must not appear at all.
+    env: { ...process.env, HOME: dir, USERPROFILE: dir, ANTIGRAVITY_HOME: '' } });
   const exited = once(child, 'exit');
   let logs = '';
   try {

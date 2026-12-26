@@ -1,5 +1,27 @@
 # Burnboard release notes
 
+## Unreleased · Google Antigravity
+
+Burnboard now reads Google Antigravity sessions from `~/.gemini`, alongside Codex
+and Claude Code. They appear in Live activity, History, Investigate, Trends, Usage
+& cost, Agents, Economy and team reports. The **Antigravity** button appears once
+Burnboard finds its data. Use `--antigravity-root` or `$ANTIGRAVITY_HOME` for
+another location.
+
+Costs are estimates from Google's published Gemini API prices. Models without a
+checked price stay unpriced. Antigravity does not save quota, cache writes or its
+own cost, so Burnboard shows those as unavailable. [Spin watch](../README.md#spin-watch)
+does not cover Antigravity.
+
+**Update shared hubs and paired computers first.** Until then, Burnboard leaves
+Antigravity sessions out of what it sends them, and other usage keeps syncing.
+The missing sessions arrive after the update.
+
+**Economy** no longer counts reasoning tokens twice in its model output card. This
+lowers the figure for Codex and Claude Code too.
+
+The first start after updating rescans your sessions once.
+
 ## Unreleased · Shared team hub
 
 The optional [team hub](hub.md) lets workstations contribute usage to a single
