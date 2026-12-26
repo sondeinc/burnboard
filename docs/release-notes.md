@@ -1,5 +1,17 @@
 # Burnboard release notes
 
+## Unreleased · Several data folders
+
+Repeat `--root`, `--claude-root` or `--antigravity-root` to read more than one
+folder for an agent, such as a second account. Sessions that appear in two folders
+are counted once, and account limits come from the first folder.
+
+Burnboard now follows Claude Code's own `$CLAUDE_CONFIG_DIR`. `$CLAUDE_HOME` still
+works and wins if both are set.
+
+**Data folders**, at the bottom of every page, lists what Burnboard reads and how
+many sessions it found in each place.
+
 ## Unreleased · Google Antigravity
 
 Burnboard now reads Google Antigravity sessions from `~/.gemini`, and those run from

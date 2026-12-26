@@ -7,6 +7,7 @@
  *
  *   node server.js [--port 4317] [--root ~/.codex] [--claude-root ~/.claude] [--antigravity-root ~/.gemini] [--no-ai] [--local-tokens]
  *
+ *   --root, --claude-root and --antigravity-root can be repeated to read several folders
  *   --no-spin-check     skip the spin watch setup check printed on start
  *   --spin-check-only   print that check and exit (non-zero if something is missing)
  *
@@ -28,6 +29,8 @@ function argVal(name, def) {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] ? args[i + 1] : def;
 }
+// Every value of a flag that can be repeated.
+const argAll = name => args.flatMap((arg, i) => arg === name && args[i + 1] ? [args[i + 1]] : []);
 // Sharing requires an explicit, private configuration directory.
 const pilotDir = argVal('--pilot', null);
 const spokeDir = argVal('--spoke', null);
@@ -70,6 +73,7 @@ const IDLE_MS = require('./lib/ui/spin-activity').DEFAULT_ACTIVE_MINUTES * 60 * 
 const createCodexSource = require('./lib/sources/codex');
 const createClaudeSource = require('./lib/sources/claude');
 const createAntigravitySource = require('./lib/sources/antigravity');
+const { within } = require('./lib/sources/folders');
 const { tallyStats } = require('./lib/cmdtally');
 const { rateFor } = require('./lib/pricing');
 const { finish, metrics, measure } = require('./lib/accounting');
@@ -79,9 +83,17 @@ const { matchesModelFilter, modelGroups, vendorForRecord, vendorFromFilter } = r
 const { modelSlices, modelsForRecord, sliceRecordByModel } = require('./lib/model-usage');
 const { generateFixPrompt } = require('./lib/fix-prompt');
 const SOURCES = [createCodexSource, createClaudeSource, createAntigravitySource]
-  .map(create => create({ argVal, localTokens: LOCAL_TOKENS }));
+  .map(create => create({ argVal, argAll, localTokens: LOCAL_TOKENS }));
 // An optional source stays out of sight until its data exists.
 const presentSources = () => SOURCES.filter(s => !s.optional || s.looksLikeHome());
+// What each source reads, so a folder nobody pointed burnboard at is noticed.
+function dataFolders() {
+  return presentSources().map(s => {
+    const files = s.allSessionFiles();
+    return { id: s.id, label: s.label, folders: s.folders().map(({ path: dir, why, found }) =>
+      ({ path: dir, why, found, sessions: files.filter(file => within(file, dir)).length })) };
+  });
+}
 const investigation = require('./lib/investigation').createInvestigation({
   sources: SOURCES, cacheDir: path.join(__dirname, '.cache', 'investigation'),
 });
@@ -2129,6 +2141,7 @@ const server = http.createServer((req, res) => {
   }
 
   // Per-tab repo pickers need the shared list before an aggregate tab has loaded.
+  if (pathn === '/api/folders') return json(res, 200, { agents: dataFolders() });
   if (pathn === '/api/facets') {
     ensureRollups();
     if (!rollupReady) return json(res, 200, { building: true, progress: buildProgress });
@@ -2334,9 +2347,11 @@ function started() {
   if (pilot) startCollector();
   console.log(`burnboard`);
   for (const s of presentSources()) {
-    console.log(`  ${s.label} → ${s.root}  [${s.rootWhy}]`);
-    if (!s.looksLikeHome()) console.warn(`    warning: no data dir found here for ${s.label}`);
-    console.log(`    watching ${s.watching}`);
+    for (const folder of s.folders()) {
+      console.log(`  ${s.label} → ${folder.path}  [${folder.why}]`);
+      if (!folder.found) console.warn(`    warning: no data dir found here for ${s.label}`);
+      console.log(`    watching ${folder.watching}`);
+    }
   }
   console.log(`  http://localhost:${server.address().port}`);
   console.log(`  text tokens → ${LOCAL_TOKENS
