@@ -1,16 +1,16 @@
 # burnboard
 
-**A live and historical monitor for AI coding agent usage — [OpenAI Codex CLI](https://github.com/openai/codex)
-and [Claude Code](https://claude.com/claude-code), side by side.**
+**A live and historical monitor for AI coding agent usage — [OpenAI Codex CLI](https://github.com/openai/codex),
+[Claude Code](https://claude.com/claude-code) and [Google Antigravity](https://antigravity.google), side by side.**
 
 [Release notes](docs/release-notes.md)
 
 <img width="1904" height="1370" alt="image" src="https://github.com/user-attachments/assets/b4dc30d5-39fd-44f6-a9dd-6b3ab57b1221" />
 
 
-burnboard tails the JSONL session transcripts both tools write locally — Codex to
-`~/.codex/sessions/`, Claude Code to `~/.claude/projects/` — and turns them into a local web
-dashboard. By default, usage stays on this machine.
+burnboard tails the JSONL session transcripts these tools write locally — Codex to
+`~/.codex/sessions/`, Claude Code to `~/.claude/projects/`, Antigravity to `~/.gemini/` — and turns
+them into a local web dashboard. By default, usage stays on this machine.
 
 Open **Teams** to compare ways to share usage. Select a circled **i** for setup tips.
 
@@ -24,7 +24,8 @@ Open **Teams** to compare ways to share usage. Select a circled **i** for setup 
 All three setups offer read-only MCP reports. Burnboard uses MessagePack for caching,
 WebSockets for tunnel connections and an optional tokenizer for offline text counts.
 
-Every view carries an **All agents / Codex / Claude Code** toggle and its own **repository picker**:
+Every view carries an **All agents / Codex / Claude Code** toggle (plus **Antigravity** once its data
+is found) and its own **repository picker**:
 see one tool or one codebase in isolation, or everything together in a single combined view with
 each session badged by which agent ran it. Repository choices are independent per tab, so changing
 History does not silently change an Economy comparison.
@@ -48,7 +49,7 @@ History does not silently change an Economy comparison.
   even when burnboard is closed, with a durable episode archive.
 - **Trends** — plot tokens or estimated API cost by command or opening request. Select a bar
   to drill into a time period.
-- **Usage & cost** — compare Codex and Claude Code by processed tokens or estimated cost. Inspect
+- **Usage & cost** — compare Codex, Claude Code and Antigravity by processed tokens or estimated cost. Inspect
   caching, instruction overhead, Claude Code’s saved estimates and the latest account limits.
 - **Agents** — the same spend cut by *who* spent it, so agent types can be compared on
   efficiency rather than volume.
@@ -72,7 +73,8 @@ npm install
 node server.js            # -> http://localhost:4317
 ```
 
-Options: `--port 8080`, `--root /path/to/.codex`, `--claude-root /path/to/.claude`, `--no-ai`, `--local-tokens`,
+Options: `--port 8080`, `--root /path/to/.codex`, `--claude-root /path/to/.claude`,
+`--antigravity-root /path/to/.gemini`, `--no-ai`, `--local-tokens`,
 `--no-spin-check`, `--spin-check-only` (see [Installing the agent hooks](#installing-the-agent-hooks)).
 
 `--no-ai` (or `BURNBOARD_NO_AI=1`) disables **Dive deeper**, the optional feature that runs
@@ -96,7 +98,7 @@ upload. It works under `--no-ai`. Without it, the monitor still works. Installat
 
 The Economy view separates `tokenized` logged text from `estimated` outputs and reports UTF-8
 bytes for each method. The pinned package's exact model map selects an encoding; unsupported,
-missing, Claude and future models retain the explicitly labeled characters/4 estimate. We do
+missing, Claude, Gemini and future models retain the explicitly labeled characters/4 estimate. We do
 not infer an encoding from a model-name prefix. A package mapping is **not verification of the
 live consumer**: `consumerMappingVerified` stays false. In particular, this package does not map
 `gpt-5.6-sol` or `gpt-6-astra`; selecting `gpt-5` to count their output would be misleading.
@@ -123,8 +125,9 @@ built against new endpoints will sit waiting on routes the running server answer
 
 ### Finding your data
 
-On startup burnboard locates each agent's home directory and prints what it found. Either source
-can be absent — it just shows whichever it finds.
+On startup burnboard locates each agent's home directory and prints what it found. Any source
+can be absent — it just shows whichever it finds. Antigravity is not mentioned at all until its data
+exists or you name a folder for it.
 
 **Codex CLI**, in this order:
 
@@ -144,6 +147,25 @@ It picks the first one containing a `sessions/` directory.
 It reads `projects/<project-slug>/<session-id>.jsonl` and the corresponding
 `<session-id>/subagents/agent-*.jsonl` transcripts underneath.
 
+**Google Antigravity**, in this order:
+
+1. `--antigravity-root <dir>`
+2. `$ANTIGRAVITY_HOME` (burnboard's own variable)
+3. `~/.gemini`, plus the folders T3 Code keeps for its Antigravity providers in
+   `~/.t3/userdata/providers/antigravity/`
+
+The folder can be the parent or a single app folder inside it. burnboard reads the desktop app, CLI,
+IDE and editor-extension folders (`antigravity`, `antigravity-cli`, `antigravity-ide`,
+`antigravity-acp`). In each one it uses `brain/<id>/.system_generated/logs/transcript_full.jsonl`, or
+`transcript.jsonl` when there is no full copy.
+
+Some details exist only in Antigravity's SQLite files under `conversations/`: branch, repository,
+thinking tokens, and the model name for editor sessions. burnboard opens them read-only and never
+writes in that folder. If a database is in use, it reads a private temporary copy and then deletes it.
+This needs Node 22.5 or later. Without it those details show as unavailable, and editor sessions,
+which then have no model, are unpriced. The database layout is not documented by Google, so a future
+Antigravity release could have the same effect.
+
 ## What it shows
 
 Start with **Live activity** to see what is running or needs attention. Choose **Usage & cost** for totals, comparisons and account limits. **History** lists past sessions. The other tabs are **Investigate**, **Worktrees**, **Trends**, **Agents** and **Economy**. The pilot also adds **Teams**.
@@ -151,7 +173,7 @@ Start with **Live activity** to see what is running or needs attention. Choose *
 ### Investigate
 
 Open **Investigate** directly or follow an `investigate →` link from Activity. Burnboard builds a
-separate, disposable local index; it never modifies the Codex or Claude Code transcripts. Search
+separate, disposable local index; it never modifies the original transcripts. Search
 messages, tool inputs and results, paths, and recorded identifiers, then filter by repository,
 worktree, agent, model, event type, or time. Open the exact original record, pin useful evidence,
 add notes, and preview an editable, size-bounded Markdown handoff.
@@ -161,7 +183,7 @@ indexes complete records appended to recently active logs. New arrivals update t
 preserving selection, focus, and reading position; following the newest event is a separate choice.
 Turning the monitor off closes the stream and stops continuous scanning.
 
-Live Monitor does **not** launch Codex or Claude, call a model, consume model tokens, execute or
+Live Monitor does **not** launch an agent, call a model, consume model tokens, execute or
 rerun commands, stop an agent, or send a notification. The separate **Dive deeper** action in
 Economy is the only feature that can ask an installed assistant to interpret evidence, and it runs
 only after an explicit click. See
@@ -249,6 +271,10 @@ appended to the transcript since its last run (on a first call into a very large
 starts from the last ~8 MB), always exits successfully, prints nothing unless it is nudging the
 agent, and logs its own errors to `~/.local/state/burnboard/spin/hook-errors.log`. Typical runs take
 50–70 ms. It never blocks or stops an agent.
+
+**Antigravity has no spin watch.** It does have [hooks](https://antigravity.google/docs/hooks.md), but
+its PostToolUse hook can only replace a tool's output. It cannot add a note beside it, which is how the
+nudge works. The scoring also has not been calibrated on Antigravity transcripts.
 
 It keeps its state under `~/.local/state/burnboard/spin/`:
 
@@ -686,7 +712,7 @@ Repository, model, effort and subagent filters apply to the charts and both tabl
 
 ### Usage & cost
 
-Open **Usage & cost** for token and cost reports across Codex and Claude Code. The header selects the
+Open **Usage & cost** for token and cost reports across Codex, Claude Code and Antigravity. The header selects the
 provider. Filter by repository, model or effort and optionally include subagents. **Tokens**
 and **Cost** share the filters and chart. Switch between them to compare each provider’s
 share of processed tokens with its share of estimated API cost. The old `#cost` link opens
@@ -818,7 +844,8 @@ resident for ~124k commands. Bumping `ROLLUP_VERSION` invalidates it and re-scan
 
 **Calculated list cost** prices individual requests at the standard rates in `lib/pricing.js`,
 checked December 23, 2026 against [OpenAI](https://developers.openai.com/api/docs/pricing)
-and [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing). The same rates
+and [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing). Gemini rates were checked
+December 26, 2026 against [Google](https://ai.google.dev/gemini-api/docs/pricing). The same rates
 apply across history. Plan credits, contracted prices, service tiers and provider-specific
 fees can change actual charges. Missing prices or incomplete usage make totals partial.
 
@@ -826,6 +853,13 @@ fees can change actual charges. Missing prices or incomplete usage make totals p
   separately. Codex input already includes cached tokens. Burnboard subtracts reads and
   any explicitly reported writes before pricing fresh input. Unspecified write durations
   use the shorter rate. Claude reports five-minute and one-hour writes separately.
+  Antigravity input excludes cache reads, and its output includes thinking.
+- **Antigravity** costs use the Gemini API's standard paid rates for `gemini-4-carbon`,
+  `gemini-4-neon`, `gemini-4-hydrogen` and `gemini-helium`. Other Gemini models stay unpriced,
+  including Gemini 3.x, whose published rates are promotional or vary with prompt size. Claude
+  models run through Antigravity use the Anthropic rates. Antigravity does not record cache writes.
+  Google starts charging for Gemini 4 cache writes on January 12, 2027, so estimates after that date
+  will be too low. Antigravity also saves no quota or cost of its own; run `agy usage` for quota.
 - **Estimated cache savings** price the same input as entirely fresh and subtract its calculated
   cost, including cache writes. Write premiums can outweigh read discounts. Only priced
   requests contribute. Thinking tokens count within output when a provider reports them
@@ -867,12 +901,13 @@ Three different problems with three different fixes, none of which a total could
 
 ## How it works
 
-Each agent gets its own ingestion module under `lib/sources/` (`codex.js`, `claude.js`) that
-knows how to find that tool's session files and parse its line schema. Both emit the same
+Each agent gets its own ingestion module under `lib/sources/` (`codex.js`, `claude.js`, `antigravity.js`) that
+knows how to find that tool's session files and parse its line schema. All emit the same
 normalized record shape, so everything downstream — live snapshots, rollups, trends, economy —
 is source-agnostic. Each record keeps its raw `source` and gains a canonical parent `vendor`:
 Claude/Anthropic model families roll up to `claude`, while GPT, o-series, Codex and auto-review
-models roll up to `codex`. The source name is the fallback for model-less or future-model records.
+models roll up to `codex` and Gemini models to `antigravity`. An Antigravity session always counts as
+`antigravity`, even when it runs a Claude model. The source name is the fallback for model-less or future-model records.
 
 - Incremental tail-read: each file is parsed once, then only newly-appended bytes on each tick
   (the active session file is already >10 MB).
@@ -890,17 +925,18 @@ models roll up to `codex`. The source name is the fallback for model-less or fut
 - Rates match exact model IDs and dated snapshots. Bump `ROLLUP_VERSION` when changing
   prices or parsing rules to rebuild saved costs.
 
-### Codex vs. Claude Code
+### Codex, Claude Code and Antigravity
 
-|  | Codex CLI | Claude Code |
-|---|---|---|
-| Location | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | `~/.claude/projects/<slug>/<id>.jsonl` |
-| Token usage | cumulative counters (`total_token_usage` / `last_token_usage`), reconstructed | self-contained `usage` per assistant turn |
-| Tool calls | JS snippets (`tools.exec_command({cmd:"…"})`), unwrapped by `extractCmd()` | structured `tool_use` objects, already parsed |
-| Base commands | shell verb from the exec string | tool name (`Read`, `Edit`, …), with `Bash` split into its shell verb |
-| Subagents | separate rollout file per subagent, linked by `parent_thread_id` | nested agent transcripts linked to the parent, legacy inline turns folded into the parent |
-| Compaction | detected (counter resets), marked on the chart | not currently detected |
-| Economy signals | full (output tokens, truncation, polling, re-runs) | tool-call counts and token totals; the exec-session polling signals don't apply |
+|  | Codex CLI | Claude Code | Antigravity |
+|---|---|---|---|
+| Location | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | `~/.claude/projects/<slug>/<id>.jsonl` | `~/.gemini/<app>/brain/<id>/.system_generated/logs/` |
+| Token usage | cumulative counters (`total_token_usage` / `last_token_usage`), reconstructed | self-contained `usage` per assistant turn | per model call; thinking count only in SQLite |
+| Tool calls | JS snippets (`tools.exec_command({cmd:"…"})`), unwrapped by `extractCmd()` | structured `tool_use` objects, already parsed | structured `tool_calls`; results are matched by step number |
+| Base commands | shell verb from the exec string | tool name (`Read`, `Edit`, …), with `Bash` split into its shell verb | tool name, with `run_command` split into its shell verb |
+| Subagents | separate rollout file per subagent, linked by `parent_thread_id` | nested agent transcripts linked to the parent, legacy inline turns folded into the parent | separate transcript, linked by its descriptor, conversation list or first message |
+| Compaction | detected (counter resets), marked on the chart | not currently detected | not currently detected |
+| Economy signals | full (output tokens, truncation, polling, re-runs) | tool-call counts and token totals; the exec-session polling signals don't apply | tool calls, output size estimates, truncation and re-runs; the polling signals don't apply |
+| Account limits | recorded | recorded | not recorded |
 
 ## Endpoints
 
@@ -913,10 +949,10 @@ models roll up to `codex`. The source name is the fallback for model-less or fut
 | `GET /api/session/:uuid` | full timeline + summary |
 | `GET /api/cost?group=model\|repo\|session\|prompt\|command&range=all\|30d\|7d&source=&repo=&model=&effort=&subagents=0\|1` | list prices, instruction estimates and Claude snapshots |
 | `GET /api/cost?by=request&group=model\|day\|repo\|session\|prompt\|command&range=today\|week\|24h\|7d\|30d\|90d\|all` | Usage by request time, with provider series, token classes, cache savings and the same filters as above |
-| `GET /api/trends?period=month\|week\|day\|hourly\|slot&subagents=0\|1&source=codex\|claude&from=&to=` | aggregated rollups (`{building:true}` while first scan runs) |
+| `GET /api/trends?period=month\|week\|day\|hourly\|slot&subagents=0\|1&source=codex\|claude\|antigravity&from=&to=` | aggregated rollups (`{building:true}` while first scan runs) |
 | `GET /api/command?base=&period=…&from=&to=` | one command's series, samples and poll targets |
 | `GET /api/agents?range=all\|30d\|7d&by=agent\|role\|model\|effort\|project` | per-agent-type spend, efficiency rates and command-class mix |
-| `GET /api/economy?range=all\|30d\|7d&subagents=0\|1&source=codex\|claude` | token-economy signals from the same rollups |
+| `GET /api/economy?range=all\|30d\|7d&subagents=0\|1&source=codex\|claude\|antigravity` | token-economy signals from the same rollups |
 | `GET /api/advice?range=&subagents=&model=&effort=&source=&repo=` | findings for the same slice as `/api/economy`, plus the detected toolchain |
 | `GET /api/deepen?id=<finding>&runner=claude\|codex&model2=&effort2=` | runs the chosen local assistant over one finding's evidence (opt-in; spends your quota; 403 under `--no-ai`) |
 | `GET /api/facets` | hierarchical vendor/model groups plus the effort / repo values the filters offer |
@@ -925,7 +961,8 @@ models roll up to `codex`. The source name is the fallback for model-less or fut
 | `GET` / `PUT /api/spin/config` | spin watch settings (loopback only; `PUT` takes JSON and validates it) |
 | `GET /api/spin/setup` | spin watch setup status and next steps, the same check `node server.js` prints on start (read-only) |
 
-Every session record carries its raw `source` and canonical `vendor` (`"codex"` or `"claude"`).
+Every session record carries its raw `source` and canonical `vendor` (`"codex"`, `"claude"` or
+`"antigravity"`).
 The aggregate endpoints accept an optional `source=` parent/vendor filter; omit it for the
 combined view, and an optional `repo=` filter.
 
@@ -944,9 +981,11 @@ and command timestamps for tool activity.
 ## Trademarks
 
 burnboard is an independent, unofficial tool. It is **not affiliated with, endorsed by, or
-sponsored by OpenAI or Anthropic**. "OpenAI" and "Codex" are trademarks of OpenAI; "Anthropic"
-and "Claude" are trademarks of Anthropic. They are used here only to identify the products this
-tool reads data from. The logos shown next to a session are the vendors' own marks (OpenAI's
+sponsored by OpenAI, Anthropic or Google**. "OpenAI" and "Codex" are trademarks of OpenAI; "Anthropic"
+and "Claude" are trademarks of Anthropic; "Google", "Gemini" and "Google Antigravity" are trademarks
+of Google LLC. They are used here only to identify the products this
+tool reads data from. The logos shown next to Codex and Claude sessions are the vendors' own marks (OpenAI's
 logomark from OpenAI's GitHub avatar; the Claude mark from claude.ai/favicon.svg), embedded
 unmodified apart from colour and used the same way — as a label for whose model ran that prompt,
-not as any part of burnboard's own branding.
+not as any part of burnboard's own branding. The Antigravity symbol is a plain shape drawn for
+burnboard, not a Google logo.

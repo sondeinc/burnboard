@@ -1,6 +1,6 @@
 # Investigation and Live Monitor
 
-Investigation is Burnboard's local flight recorder. It preserves references to the original Codex and Claude Code records while building a disposable, versioned index under `.cache/investigation/v2/`. Source transcripts are opened read-only. Pins, notes, saved searches, Live Monitor preference, human outcome assessments, and saved investigations live in browser storage instead of the transcripts.
+Investigation is Burnboard's local flight recorder. It preserves references to the original Codex, Claude Code and Google Antigravity records while building a disposable, versioned index under `.cache/investigation/v2/`. Source transcripts are opened read-only. Pins, notes, saved searches, Live Monitor preference, human outcome assessments, and saved investigations live in browser storage instead of the transcripts.
 
 ## Live Monitor
 

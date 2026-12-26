@@ -8,7 +8,7 @@ const server = new McpServer({ name: 'burnboard-team', version: '1.0.0' });
 const filters = {
   range: z.enum(['today','week','24h','7d','30d','90d','all']).default('30d'),
   team: z.string().uuid().optional(),
-  source: z.enum(['claude','codex']).optional(),
+  source: z.enum(['claude','codex','antigravity']).optional(),
   repo: z.enum(['Sonde','Burnboard','Other']).optional(),
   station: z.string().max(40).optional(),
   model: z.string().max(80).optional(),

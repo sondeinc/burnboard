@@ -151,7 +151,7 @@ test('settings API is loopback-only, validates input, and the overview carries s
   const root = path.resolve(__dirname, '..');
   fs.mkdirSync(path.join(a.dir, 'codex', 'sessions'), { recursive: true }); fs.mkdirSync(path.join(a.dir, 'claude', 'projects'), { recursive: true });
   const env = { ...process.env, HOME: a.dir, BURNBOARD_SPIN_STATE: a.p.stateDir, BURNBOARD_SPIN_CONFIG: path.join(a.dir, 'spin.json') };
-  const child = spawn(process.execPath, [path.join(root, 'server.js'), '--no-ai', '--port', '0', '--root', path.join(a.dir, 'codex'), '--claude-root', path.join(a.dir, 'claude')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [path.join(root, 'server.js'), '--no-ai', '--port', '0', '--root', path.join(a.dir, 'codex'), '--claude-root', path.join(a.dir, 'claude'), '--antigravity-root', path.join(a.dir, 'antigravity')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   const exited = once(child, 'exit'); let logs = '';
   t.after(async () => { child.kill(); await exited; });
   const base = await new Promise((resolve, reject) => {

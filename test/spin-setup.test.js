@@ -313,7 +313,7 @@ test('GET /api/spin/setup returns the same status; the server prints it on start
   for (const file of [m.claudeSettings, m.codexHooks]) fs.writeFileSync(file, m.read(file).split(m.here).join(copy));
   const codexRoot = path.join(m.dir, 'codex'), claudeRoot = path.join(m.dir, 'claude');
   fs.mkdirSync(path.join(codexRoot, 'sessions'), { recursive: true }); fs.mkdirSync(path.join(claudeRoot, 'projects'), { recursive: true });
-  const child = spawn(process.execPath, [path.join(copy, 'server.js'), '--no-ai', '--port', '0', '--root', codexRoot, '--claude-root', claudeRoot], { env: m.env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [path.join(copy, 'server.js'), '--no-ai', '--port', '0', '--root', codexRoot, '--claude-root', claudeRoot, '--antigravity-root', path.join(m.dir, 'antigravity')], { env: m.env, stdio: ['ignore', 'pipe', 'pipe'] });
   const exited = once(child, 'exit'); let logs = '';
   t.after(async () => { child.kill(); await exited; });
   const base = await new Promise((resolve, reject) => {

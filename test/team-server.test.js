@@ -49,7 +49,7 @@ test('only local dashboard writes can change settings, pause exchanges and resum
   }).on('error',reject));
   async function start() {
     child=spawn(process.execPath,['server.js','--pilot',dir,'--no-ai','--no-spin-check','--port','0',
-      '--root',file('codex'),'--claude-root',file('claude')],{cwd:dir,env:{...process.env,HOME:dir}});
+      '--root',file('codex'),'--claude-root',file('claude'), '--antigravity-root', file('antigravity')],{cwd:dir,env:{...process.env,HOME:dir}});
     return new Promise((resolve,reject)=>{
       let logs='';
       child.stdout.on('data',chunk=>{

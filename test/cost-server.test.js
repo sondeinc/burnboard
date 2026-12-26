@@ -11,7 +11,6 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 test('Cost, Trends, command detail and session detail share one accounting policy', { timeout: 15000 }, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bb-cost-api-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const root = path.resolve(__dirname, '..');
   for (const f of ['server.js', 'lib']) fs.cpSync(path.join(root, f), path.join(dir, f), { recursive: true });
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'junction');
@@ -46,9 +45,9 @@ test('Cost, Trends, command detail and session detail share one accounting polic
     { type: 'assistant', message: { model: 'claude-opus-5-6', id: 'child-only', usage: { input_tokens: 75 } } },
   ]);
   const child = spawn(process.execPath, ['server.js', '--no-ai', '--no-spin-check', '--port', '0',
-    '--root', path.join(dir, 'codex'), '--claude-root', path.join(dir, 'claude')], { cwd: dir });
+    '--root', path.join(dir, 'codex'), '--claude-root', path.join(dir, 'claude'), '--antigravity-root', path.join(dir, 'antigravity')], { cwd: dir });
   const exited = once(child, 'exit');
-  t.after(async () => { child.kill(); await exited; });
+  t.after(async () => { child.kill(); await exited; fs.rmSync(dir, { recursive: true, force: true }); });
   const url = await new Promise((resolve, reject) => {
     let log = '';
     child.stdout.on('data', chunk => {

@@ -2,10 +2,10 @@
 'use strict';
 
 /*
- * burnboard — live + historical monitor for Codex CLI and Claude Code usage
+ * burnboard — live + historical monitor for Codex CLI, Claude Code and Antigravity usage
  * Local-only monitoring; MessagePack session caches, optional local tokenizer.
  *
- *   node server.js [--port 4317] [--root ~/.codex] [--claude-root ~/.claude] [--no-ai] [--local-tokens]
+ *   node server.js [--port 4317] [--root ~/.codex] [--claude-root ~/.claude] [--antigravity-root ~/.gemini] [--no-ai] [--local-tokens]
  *
  *   --no-spin-check     skip the spin watch setup check printed on start
  *   --spin-check-only   print that check and exit (non-zero if something is missing)
@@ -64,10 +64,12 @@ const RUNNING_MS = 15 * 1000;  // green dot
 const IDLE_MS = require('./lib/ui/spin-activity').DEFAULT_ACTIVE_MINUTES * 60 * 1000;
 
 // ---------------------------------------------------------------------------
-// sources: Codex CLI (~/.codex/sessions) and Claude Code (~/.claude/projects)
+// sources: Codex CLI (~/.codex/sessions), Claude Code (~/.claude/projects)
+// and Google Antigravity (~/.gemini/antigravity*/brain)
 // ---------------------------------------------------------------------------
 const createCodexSource = require('./lib/sources/codex');
 const createClaudeSource = require('./lib/sources/claude');
+const createAntigravitySource = require('./lib/sources/antigravity');
 const { tallyStats } = require('./lib/cmdtally');
 const { rateFor } = require('./lib/pricing');
 const { finish, metrics, measure } = require('./lib/accounting');
@@ -76,7 +78,10 @@ const { usageReport } = require('./lib/usage-report');
 const { matchesModelFilter, modelGroups, vendorForRecord, vendorFromFilter } = require('./lib/model-facets');
 const { modelSlices, modelsForRecord, sliceRecordByModel } = require('./lib/model-usage');
 const { generateFixPrompt } = require('./lib/fix-prompt');
-const SOURCES = [createCodexSource({ argVal, localTokens: LOCAL_TOKENS }), createClaudeSource({ argVal, localTokens: LOCAL_TOKENS })];
+const SOURCES = [createCodexSource, createClaudeSource, createAntigravitySource]
+  .map(create => create({ argVal, localTokens: LOCAL_TOKENS }));
+// An optional source stays out of sight until its data exists.
+const presentSources = () => SOURCES.filter(s => !s.optional || s.looksLikeHome());
 const investigation = require('./lib/investigation').createInvestigation({
   sources: SOURCES, cacheDir: path.join(__dirname, '.cache', 'investigation'),
 });
@@ -109,6 +114,7 @@ function refreshFile(filePath, source) {
   let ent = cache.get(filePath);
   if (ent && ent.mtimeMs === st.mtimeMs && ent.size === st.size) {
     ent.summary.mtimeMs = st.mtimeMs;
+    source.enrich?.(ent.summary);
     return ent.summary;
   }
   if (!ent || st.size < ent.offset) {
@@ -134,6 +140,7 @@ function refreshFile(filePath, source) {
   ent.mtimeMs = st.mtimeMs;
   ent.size = st.size;
   ent.summary.mtimeMs = st.mtimeMs;
+  source.enrich?.(ent.summary);
   cache.set(filePath, ent);
   return ent.summary;
 }
@@ -355,7 +362,8 @@ function liveSnapshot() {
   const claudeQuota = SOURCE_BY_ID.get('claude');
   const claudeLimits = claudeQuota && claudeQuota.quota ? claudeQuota.quota() : null;
 
-  return { now: Date.now(), threads: rows, rateLimits, rateLimitsAt: rlAt || null, claudeLimits, usage };
+  return { now: Date.now(), threads: rows, rateLimits, rateLimitsAt: rlAt || null, claudeLimits, usage,
+    agents: presentSources().map(s => s.id) };
 }
 
 function historySnapshot(date) {
@@ -385,6 +393,7 @@ function timeline(uuid) {
     if (ev) events.push(ev);
   }
   sum.mtimeMs = fs.statSync(fp).mtimeMs;
+  source.enrich?.(sum);
   return { summary: decorate(sum, true), events };
 }
 
@@ -396,7 +405,7 @@ let building = false;
 let rollupReady = false;
 let buildProgress = { done: 0, total: 0 };
 
-const ROLLUP_VERSION = 29;   // bump to force a full re-scan when the parser changes
+const ROLLUP_VERSION = 30;   // bump to force a full re-scan when the parser changes
 const rollupStore = require('./lib/rollup-cache')({ root: path.join(__dirname, '.cache'),
   version: ROLLUP_VERSION, policy: TEXT_TOKEN_POLICY });
 function loadRollupCache() {
@@ -526,7 +535,7 @@ function rollupFacets(includeReported = false) {
     if (rk) repos.add(rk);
   }
   const order = { minimal: 0, low: 1, medium: 2, high: 3, xhigh: 4 };
-  const groupedModels = modelGroups(rollupCache.sessions.values(), SOURCES);
+  const groupedModels = modelGroups(rollupCache.sessions.values(), presentSources());
   if (includeReported) {
     const claude = groupedModels.find(group => group.id === 'claude');
     for (const r of rollupCache.sessions.values()) {
@@ -584,6 +593,7 @@ function repoKeyFrom(repo, cwd, project) {
 // read just the head of it — and only for the few sessions that reported no
 // remote of their own.
 function sessionCwd(rec) {
+  if (rec.cwd) return rec.cwd;
   try {
     const fd = fs.openSync(rec.file, 'r');
     const buf = Buffer.alloc(65536);
@@ -696,7 +706,7 @@ function trends(period, includeSub, model, effort, source, from, to, repo) {
   const recs = pickSessions(includeSub, model, effort, source, repo);
   const timed = CMD_TIME_PERIODS.has(period) && hasCmdTimes(from);
   const lo = timed && from == null ? Date.now() - HOUR_WINDOW_MS : from;
-  const sessions = new Set();
+  const sessions = new Set(), sources = new Set();
   const buckets = seedBuckets(period, from, to);
   const totals = {};
   const cmdMap = new Map();
@@ -704,6 +714,7 @@ function trends(period, includeSub, model, effort, source, from, to, repo) {
   for (const [r, b, slice] of trendSlices(recs, period, lo, to ?? Infinity, timed)) {
     const billed = slice.totals.billed;
     sessions.add(r.id);
+    sources.add(r.source);
     buckets.add(b);
     const T = totals[b] || (totals[b] = { tokens: 0, sessions: 0, commands: 0, input: 0, output: 0, cached: 0, reasoning: 0 });
     T.tokens += billed; T.sessions++;
@@ -747,6 +758,7 @@ function trends(period, includeSub, model, effort, source, from, to, repo) {
     byCommand: [...cmdMap.values()].sort((a, b) => b.total - a.total),
     byPrompt: [...promptMap.values()].map(({ ids, ...g }) => g).sort((a, b) => b.total - a.total),
     sessions: sessions.size,
+    sources: [...sources],
     facets: rollupFacets(),
   };
 }
@@ -760,13 +772,14 @@ function trends(period, includeSub, model, effort, source, from, to, repo) {
 const CMD_CLASS = [
   ['poll', ['write_stdin', 'wait', 'wait_agent', 'exec_command', 'sleep']],
   ['read', ['cat', 'sed', 'head', 'tail', 'rg', 'grep', 'find', 'ls', 'less', 'awk', 'wc', 'jq',
-    'Read', 'Grep', 'Glob', 'NotebookRead']],
-  ['edit', ['apply_patch', 'patch', 'tee', 'Edit', 'Write', 'NotebookEdit', 'MultiEdit']],
+    'Read', 'Grep', 'Glob', 'NotebookRead', 'read_file', 'view_file', 'client_view_file', 'read_resource']],
+  ['edit', ['apply_patch', 'patch', 'tee', 'Edit', 'Write', 'NotebookEdit', 'MultiEdit',
+    'write_file', 'edit_file', 'write_to_file', 'replace_file_content', 'client_edit_file']],
   ['vcs', ['git', 'gh', 'rtk']],
   ['build', ['pnpm', 'npm', 'yarn', 'node', 'python', 'python3', 'pytest', 'cargo', 'go', 'make',
     'tsc', 'eslint', 'ruff', 'bash', 'sh', 'timeout', 'export']],
-  ['net', ['curl', 'wget', 'ssh', 'scp', 'WebFetch', 'WebSearch']],
-  ['agent', ['Task', 'Agent', 'SendMessage', 'Skill']],
+  ['net', ['curl', 'wget', 'ssh', 'scp', 'WebFetch', 'WebSearch', 'read_url_content', 'search_web']],
+  ['agent', ['Task', 'Agent', 'SendMessage', 'Skill', 'invoke_subagent', 'manage_subagents', 'send_message']],
 ];
 const CLASS_OF = new Map();
 for (const [cls, bases] of CMD_CLASS) for (const b of bases) CLASS_OF.set(b, cls);
@@ -801,7 +814,7 @@ function agents(sinceMs, includeSub, source, groupBy, repo) {
     key,
     source: vendorForRecord(r), role: roleOf(r), model: modelOf(r), effort: r.effort || null,
     sessions: 0, tokens: 0, input: 0, cached: 0, output: 0, reasoning: 0,
-    commands: 0, outTokens: 0, truncated: 0, dupeRuns: 0, dupeTokens: 0,
+    reasonBase: 0, commands: 0, outTokens: 0, truncated: 0, dupeRuns: 0, dupeTokens: 0,
     compactions: 0, lastSeen: null,
     _bases: new Map(), classes: {},
   });
@@ -815,6 +828,7 @@ function agents(sinceMs, includeSub, source, groupBy, repo) {
     g.cached += r.totals.cached || 0;
     g.output += r.totals.output || 0;
     g.reasoning += r.totals.reasoning || 0;
+    if (!r.reasoningUnknown) g.reasonBase += r.totals.output || 0;
     g.commands += r.toolCalls || 0;
     g.outTokens += r.outTokens || 0;
     g.compactions += r.compactions || 0;
@@ -857,7 +871,7 @@ function agents(sinceMs, includeSub, source, groupBy, repo) {
       perSession: g.sessions ? Math.round(g.tokens / g.sessions) : 0,
       perCommand: g.commands ? Math.round(g.tokens / g.commands) : 0,
       cacheRate: ctxIn ? g.cached / ctxIn : null,
-      reasonShare: g.output ? g.reasoning / g.output : null,
+      reasonShare: g.reasonBase ? g.reasoning / g.reasonBase : null,
       outShare: g.tokens ? g.outTokens / g.tokens : null,
       truncRate: g.commands ? g.truncated / g.commands : null,
       dupeShare: g.outTokens ? g.dupeTokens / g.outTokens : null,
@@ -2319,7 +2333,7 @@ boot().catch(err => { console.error('Could not start Burnboard:', err.message); 
 function started() {
   if (pilot) startCollector();
   console.log(`burnboard`);
-  for (const s of SOURCES) {
+  for (const s of presentSources()) {
     console.log(`  ${s.label} → ${s.root}  [${s.rootWhy}]`);
     if (!s.looksLikeHome()) console.warn(`    warning: no data dir found here for ${s.label}`);
     console.log(`    watching ${s.watching}`);
