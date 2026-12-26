@@ -109,3 +109,44 @@ test('local hub admins open the wizard on the WAN card while LAN stays current',
   assert.equal(remote.select('[data-plan="hostSteps"]').textContent,'WAN setup instructions');
   assert.ok(remote.select('#hostIntro').textContent.includes('hub computer'));
 });
+
+test('the wizard pairs each setup method with its own token help and manual route steps', async () => {
+  const {select,guide} = render({enabled:true,hub:true,operator:true});
+  const window = {BurnboardGuide:guide};
+  const script = fs.readFileSync(path.resolve(__dirname,'../lib/ui/sharing.js'),'utf8');
+  const state = {version:'test',origin:'http://127.0.0.1:44320'};
+  const fetch = async () => ({ok:true,json:async () => state});
+  new Function('window','$','fetch',script)(window,select,fetch);
+  select('#cfWizard').showModal = () => {};
+  select('#cfWizard').querySelector = select;
+  select('#cfSteps').children = [0,1,2].map(i => select('step'+i));
+  select('[data-tip="token"]').dataset = {};
+  const method = {value:'publish'}, token = select('#cfSecret');
+  select('#cfRoute').elements = {method,token,label:{value:'burnboard'},domain:{value:'example.com'},hostname:{}};
+  const settled = () => new Promise(resolve => setImmediate(resolve));
+  window.BurnboardSharing.mount({operator:true});
+  await settled();
+  assert.equal(select('#cfCreateGuide').hidden,false);
+  assert.equal(select('#cfManual').hidden,true);
+  assert.equal(token['aria-describedby'],'cfPolicies cfHelp');
+  token.value = 'temporary';
+  method.value = 'attach';
+  method.onchange();
+  assert.equal(token.value,'');
+  assert.equal(select('#cfCreateGuide').hidden,true);
+  assert.equal(select('#cfManual').hidden,false);
+  assert.equal(select('#cfTunnelToken').hidden,false);
+  assert.equal(token['aria-describedby'],'cfTunnelToken cfHelp');
+  const refresh = async change => {
+    Object.assign(state, change);
+    select('#cfOpen').onclick();
+    await settled();
+    return select('#cfRouteGuide').hidden;
+  };
+  assert.equal(await refresh({hostname:'bb.example.com',enabled:true,verified:false}),false);
+  assert.equal(select('#cfRouteHost').textContent,state.hostname);
+  assert.equal(select('#cfRouteOrigin').textContent,state.origin);
+  assert.equal(select('#cfRouteAddress').textContent,'127.0.0.1:44320');
+  assert.equal(await refresh({verified:true}),true);
+  assert.equal(await refresh({verified:false,tunnelId:'automatic'}),true);
+});

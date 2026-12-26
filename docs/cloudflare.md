@@ -73,8 +73,8 @@ Open [Teams](http://localhost:4317/#teams) on that computer, select
    finds a supported version it advances to **Route**.
 2. **Route** — For a new dedicated tunnel, select **Create a tunnel and DNS
    record**. This uses a temporary API token. Choose **Connect an existing
-   dedicated tunnel** only if you already have a tunnel for this hub in
-   Cloudflare. That method uses the tunnel's connector token.
+   dedicated tunnel** if you already have a tunnel or prefer to create
+   one yourself in Cloudflare. That method uses the tunnel's connector token.
 3. **Verify** — Test the public connection. Wait for **Verified** before
    inviting anyone. This checks the path through Cloudflare and the identity
    of this hub. A running process alone cannot confirm either.
@@ -114,12 +114,22 @@ hub listener (44319).
 
 1. Open [Cloudflare Tunnels](https://dash.cloudflare.com/?to=/:account/tunnels)
    in the account that owns the tunnel. Under **Networking → Tunnels**,
-   select your remotely managed Burnboard tunnel.
+   select your remotely managed Burnboard tunnel. To create one manually,
+   select **Create Tunnel**, choose **Cloudflared** if asked, name it
+   **Burnboard** and confirm with **Create Tunnel**.
 2. On **Overview**, locate **Tunnel token** and select **Copy**.
    See [Cloudflare's tunnel token guide](https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/).
 3. Enter the public hostname in Burnboard. Paste just the connector token
    (usually starting with `eyJ`) into **Tunnel token**. Omit any install
-   command. Select **Connect tunnel**, then **Test connection**.
+   command. If Cloudflare is waiting for the connector, copy just the token
+   from the displayed command. Select **Connect tunnel** in Burnboard.
+4. Once connected, return to Cloudflare and select **Continue** if prompted.
+   If the route is missing, choose **Routes → Add route → Published application**.
+   Enter the subdomain and domain for your hostname, path `^/burnboard/v1$`
+   and service `http://127.0.0.1:44320`. If the protocol has a separate
+   field, choose **HTTP** and enter `127.0.0.1:44320` for the address.
+   Select **Add route**. See [Cloudflare's setup guide](https://developers.cloudflare.com/tunnel/get-started/).
+5. In Burnboard, select **Test connection** and wait for verification.
 
 Anyone with the connector token can run the tunnel. Share only Burnboard
 invitations with teammates.

@@ -786,12 +786,31 @@
           <option value="publish">Create a tunnel and DNS record</option>
           <option value="attach">Connect an existing dedicated tunnel</option>
         </select></label>
+        <details class="cf-instructions" id="cfCreateGuide">
+          <summary>How to create a dedicated tunnel with Burnboard</summary>
+          <ol>
+            <li>Use a domain with active Cloudflare DNS. Enter an unused subdomain such as <b>burnboard</b> and your domain, for example <b>example.com</b>.</li>
+            <li>Follow the API token steps below. Paste the temporary token and select <b>Create tunnel and DNS</b> once.</li>
+            <li>Burnboard creates the tunnel, configures the route and DNS, and starts the connector on this hub. You can skip manual setup in Cloudflare.</li>
+            <li>Select <b>Test connection</b>. Once verified, revoke the setup API token in Cloudflare and invite workstations from Teams.</li>
+          </ol>
+        </details>
         <div id="cfDomain">
           <label>Subdomain<input name="label" value="burnboard" required maxlength="63"></label>
           <label>Cloudflare domain<input name="domain" placeholder="example.com" required maxlength="189"></label>
         </div>
         <div id="cfManual" hidden>
-          <p>Need a new dedicated tunnel? Choose <b>Create a tunnel and DNS record</b> above.</p>
+          <p>For automatic setup, choose <b>Create a tunnel and DNS record</b> above.</p>
+          <details class="cf-instructions" id="cfManualGuide">
+            <summary>How to create a dedicated tunnel in Cloudflare</summary>
+            <ol>
+              <li>Open <a href="https://dash.cloudflare.com/?to=/:account/tunnels" target="_blank" rel="noreferrer">Networking → Tunnels ↗</a> in the account that manages your domain.</li>
+              <li>Select <b>Create Tunnel</b>. Choose <b>Cloudflared</b> if asked. Name it <b>Burnboard</b> and select <b>Create Tunnel</b> to save it.</li>
+              <li>Burnboard runs the connector. Skip the service install command. If Cloudflare is waiting for a connection, leave that tab open and copy just the token from the command or tunnel overview.</li>
+              <li>Enter your planned hostname below, for example <code>burnboard.example.com</code>. Paste the tunnel token and select <b>Connect tunnel</b>.</li>
+              <li>Return to Cloudflare and select <b>Continue</b> if prompted. Under <b>Routes → Add route → Published application</b>, use the hostname, path and service shown in Burnboard’s <b>Verify</b> step.</li>
+            </ol>
+          </details>
           <label>Public hostname<input name="hostname" placeholder="burnboard.example.com" required></label>
         </div>
         <p id="cfPreview"></p>
@@ -822,6 +841,16 @@
       </form>
       <div id="cfHealth" hidden>
         <h3 id="cfHostname"></h3>
+        <details class="cf-instructions" id="cfRouteGuide" hidden>
+          <summary>Finish the route in Cloudflare</summary>
+          <ol>
+            <li>Open your tunnel in <a href="https://dash.cloudflare.com/?to=/:account/tunnels" target="_blank" rel="noreferrer">Cloudflare Tunnels ↗</a>. Select <b>Continue</b> if prompted.</li>
+            <li>Check for an existing route first. To add one, choose <b>Routes → Add route → Published application</b>.</li>
+            <li>Set the subdomain and domain to form <code id="cfRouteHost"></code>. Enter <code>^/burnboard/v1$</code> for <b>Path</b>.</li>
+            <li>Set the service URL to <code id="cfRouteOrigin"></code>. If the protocol has a separate field, select <b>HTTP</b> and enter just <code id="cfRouteAddress"></code>. Keep the dashboard and private hub ports off the public route.</li>
+            <li>Save with <b>Add route</b>, then return here and select <b>Test connection</b>. Wait for verification before inviting teammates.</li>
+          </ol>
+        </details>
         <dl><dt>Connector</dt><dd id="cfRunning"></dd><dt>Public connection <button data-tip="test"></button></dt><dd id="cfCheck"></dd>
           <dt>New invitations <button data-tip="access"></button></dt><dd id="cfInvites"></dd></dl>
         <p id="cfAdvice"></p>
