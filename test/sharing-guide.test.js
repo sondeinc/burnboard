@@ -14,6 +14,8 @@ function render(info) {
     if (id === '#joinSpoke [data-map]') return maps[3];
     if (!nodes.has(id)) nodes.set(id, {
       replaceChildren() { this.innerHTML = ''; },
+      setAttribute(key,value) { this[key] = value; },
+      removeAttribute(key) { delete this[key]; },
       classList:{ add: name => { if (name === 'share-current') current = id; } },
       querySelectorAll:()=>[], querySelector:()=>({}),
     });
@@ -24,7 +26,7 @@ function render(info) {
   new Function('window','document','$','esc',script)(window,document,select,
     value => String(value).replaceAll('<','&lt;').replaceAll('>','&gt;'));
   window.BurnboardGuide.mount(info);
-  return {current,maps,guide:window.BurnboardGuide,figure:select('#sharingNetwork')};
+  return {current,maps,select,guide:window.BurnboardGuide,figure:select('#sharingNetwork')};
 }
 
 test('sharing distinguishes paired computers, direct LAN spokes and Cloudflare spokes', () => {
@@ -89,4 +91,21 @@ test('mixed routes keep direct spokes outside the tunnel and hide inaccessible w
   assert.ok(figure.innerHTML.includes('away'));
   guide.network({hub:false});
   assert.ok(figure.hidden && !figure.innerHTML);
+});
+
+test('local hub admins open the wizard on the WAN card while LAN stays current', () => {
+  const {current,select,guide} = render({enabled:true,hub:true,operator:true});
+  assert.equal(current,'#lanOption');
+  const button = select('[data-plan="hostSteps"]');
+  assert.equal(button.textContent,'Configure Cloudflare Tunnel');
+  assert.equal(button['aria-controls'],'cfWizard');
+  let opened = false;
+  select('#cfOpen').click = () => { opened = true; };
+  select('#sharingGuide').onclick({target:{dataset:{plan:'hostSteps'}}});
+  assert.ok(opened);
+  guide.tunnel({enabled:true,verified:true,hostname:'hub.example.com'});
+  assert.equal(select('#wanOption .share-eyebrow span').textContent,'Configured');
+  const remote = render({enabled:true,hub:true,role:'admin',operator:false});
+  assert.equal(remote.select('[data-plan="hostSteps"]').textContent,'WAN setup instructions');
+  assert.ok(remote.select('#hostIntro').textContent.includes('hub computer'));
 });

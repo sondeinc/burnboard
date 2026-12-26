@@ -35,8 +35,8 @@ async function fixture(t) {
       await once(server,'close');
     }
   }
-  async function listen() {
-    server = serve(at('hub'));
+  async function listen(dedicated = false) {
+    server = serve(at('hub'), { dedicated });
     await once(server,'listening');
   }
   t.after(async () => {
@@ -276,4 +276,38 @@ hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin ad
   } finally {
     if(child.exitCode === null) { child.kill(); await once(child,'exit'); }
   }
+});
+
+hubTest('a dedicated hub shares its tunnel controls only with a local enrolled admin', {skip:process.platform === 'win32'}, async t => {
+  const { at, devices, admin, enroll, stop, listen } = await fixture(t);
+  const { start } = require('../lib/hub/spoke');
+  const { client, directory } = require('../lib/hub/transport');
+  let home = at('home');
+  t.mock.method(os,'homedir', () => home);
+  // Restart as the dedicated service. The dashboard keeps the same enrollment.
+  await stop();
+  await listen(true);
+  const local = start(at('alpha'));
+  t.after(() => local.close());
+  assert.equal((await local.status()).operator,true);
+  assert.equal((await local.setup({action:'status'})).origin,'http://127.0.0.1:44320');
+  const state = directory(at('alpha'));
+  const config = JSON.parse(state.read('spoke.json'));
+  await assert.rejects(client(state,config)('/operator',{action:'status'}),{status:404});
+  const member = await enroll('local-member');
+  assert.equal((await member.status()).operator,false);
+  await denied(() => member.setup({action:'status'}));
+  devices.change('@operator',{action:'role',name:'alpha',role:'member'});
+  await denied(() => local.setup({action:'status'}));
+  devices.change('@operator',{action:'role',name:'alpha',role:'admin'});
+  assert.equal((await local.status()).operator,true);
+  await stop();
+  await listen(true);
+  assert.equal((await local.setup({action:'status'})).origin,'http://127.0.0.1:44320');
+  assert.equal((await admin.dashboard()).localRoute,'host');
+  home = at('other-home');
+  const remote = start(at('alpha'));
+  t.after(() => remote.close());
+  assert.equal((await remote.status()).operator,false);
+  await denied(() => remote.setup({action:'status'}));
 });

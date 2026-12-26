@@ -19,8 +19,9 @@ its role. Keep the dashboard on loopback and protect the OS account. Run a
 separate hub and state directory per organization. There is no SSO, per-browser
 login or tenant partition within a hub. Keep the direct listener private.
 For Internet access use the [Cloudflare Tunnel wizard](cloudflare.md).
-It starts a local hub and administrator dashboard together and collects the
-host’s usage. The instructions below run a standalone private hub.
+On Linux and macOS, an admin dashboard connected directly to the dedicated
+hub under the same OS account can open **Teams → Cloudflare Tunnel**.
+Keep the existing hub, enrollment and LAN connections.
 
 ## What is shared
 

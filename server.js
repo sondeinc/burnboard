@@ -2157,7 +2157,7 @@ function handleRequest(req, res) {
       return json(res, 200, { building: true, progress: buildProgress });
     const status = pathn === '/api/pilot';
     Promise.resolve().then(() => status ? pilot.status() : pilot.query(url.searchParams))
-      .then(data => json(res, 200, status ? { enabled:true, operator:!!pilot.setup && data.role === 'admin', ...data } : data))
+      .then(data => json(res, 200, status ? { enabled:true, operator:false, ...data } : data))
       .catch(e => json(res, e.status || (pilot.hub ? 503 : 400), {
         hub:!!pilot.hub, error:pilot.hub ? 'Hub unavailable or access denied.' : 'Invalid pilot query',
       }));

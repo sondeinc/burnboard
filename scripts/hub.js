@@ -50,7 +50,7 @@ async function main([action, dir, arg, extra]) {
   if (action === 'serve') {
     process.once('SIGINT', () => process.exit(130));
     process.once('SIGTERM', () => process.exit(143));
-    const server = serve(dir);
+    const server = serve(dir, { dedicated:true });
     server.on('listening', () => console.log('Burnboard hub listening on port', server.address().port));
     return;
   }

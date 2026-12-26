@@ -681,7 +681,7 @@
     <div class="ta-head">
       <div><h2>Teams</h2><span id="teamSubtitle">Manage reporting groups on this workstation.</span></div>
       <button id="sharingOptions" aria-expanded="false" aria-controls="sharingGuide" hidden>Sharing setup</button>
-      <button id="cfOpen" hidden>Cloudflare Tunnel</button>
+      <button id="cfOpen" aria-haspopup="dialog" aria-controls="cfWizard" hidden>Cloudflare Tunnel</button>
       <button id="teamRefresh">Refresh</button>
       <button id="teamNew" class="ta-primary" disabled>+ New team</button>
     </div>
@@ -746,7 +746,7 @@
       </div>
       <div class="share-steps ta-panel" id="hostSteps" hidden tabindex="-1">
         <h4>WAN · On the computer that stays online</h4>
-        <p>Use Node 24 or later and OpenSSL. Run from the Burnboard directory after installing dependencies. Choose <b>Host a hub</b> above. The host contributes its own usage as <b>hub-admin</b>.</p>
+        <p id="hostIntro">On a new host, use Node 24 or later and OpenSSL, then choose <b>Host a hub</b> in Teams. For an existing hub, use its local admin dashboard and keep the current enrollment.</p>
         <ol><li>Open <b>Teams → Cloudflare Tunnel</b> on the hub and follow the connector, route and verification steps.</li>
           <li>Once verified, choose <b>Invite workstation</b> and send each code privately.</li>
           <li>Add enrolled workstations to a team and select which repositories they can see.</li></ol>

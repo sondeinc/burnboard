@@ -21,17 +21,29 @@ Two trusted computers can also [pair without a hub](team-pilot.md).
 Open **Teams** to compare setups. Select **Sharing setup** if already connected.
 The circled **i** buttons explain each choice. Press Escape to dismiss a tip.
 
-## Before you start
+## Already running a LAN hub?
+
+On the hub computer, open [Teams](http://localhost:4317/#teams) in the
+existing admin dashboard and select **Cloudflare Tunnel**. You can also
+choose **Sharing setup → Team hub via Cloudflare → Configure Cloudflare Tunnel**.
+Keep sharing enabled. Skip the new hub setup and go to [Connector](#configure-the-tunnel).
+The wizard reuses your enrollment and keeps direct LAN connections working.
+
+For a dedicated hub on Linux or macOS, run the hub and dashboard under the
+same OS account with the same home directory. Both need the updated software.
+The dashboard must connect directly to this hub as an admin. A private Unix
+socket carries the controls. Remote workstations cannot manage the tunnel.
+
+## Before starting a new hub
 
 - Use the same Burnboard version, Node 24 or newer and OpenSSL on each machine.
   Run the commands below in Bash from the Burnboard directory.
-- Starting the hub also enrolls this computer as **hub-admin** and collects
+- Choosing **Host a hub** also enrolls this computer as **hub-admin** and collects
   its usage. Joining a workstation starts sharing its available history.
   Check the transcript roots first. Only Sonde and Burnboard are named, with
   other repositories grouped as Other. Prompts, paths, commands and provider
   credentials stay local. See [shared fields and roles](hub.md#what-is-shared).
-- Use fresh private state directories outside the checkout. Keep your existing
-  LAN configuration for rollback. Run one sharing mode per dashboard. Use **Teams → Turn off sharing** before changing modes.
+- Use private state directories outside the checkout. Run one sharing mode per dashboard.
 - Keep the dashboard and hub on loopback. Anyone who can use the local
   dashboard has that device's permissions. Protect the OS account and backups.
 
@@ -41,7 +53,7 @@ Install dependencies on each machine.
 npm ci
 ```
 
-## 1. Start the hub
+## 1. Start a new hub
 
 Run this on the computer that will stay online.
 
@@ -51,6 +63,8 @@ node server.js
 
 Open [Teams](http://localhost:4317/#teams) on that computer, select
 **Host a hub**, then **Cloudflare Tunnel**. Only the local hub operator sees these controls.
+
+### Configure the tunnel
 
 1. **Connector** — Install cloudflared. On Linux x64 and ARM64 the wizard
    downloads a [pinned release](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2)

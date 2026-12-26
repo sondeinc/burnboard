@@ -65,7 +65,12 @@ test('Cloudflare permission errors point to the token review labels without expo
 });
 
 const hubTest = Number(process.versions.node.split('.')[0]) >= 24 ? test : test.skip;
-hubTest('a TLS-terminating proxy carries pinned enrollment, upload and revocation without trusting identity headers', async t => {
+hubTest('a TLS-terminating proxy carries pinned enrollment, upload and revocation without trusting identity headers',
+  t => exerciseTunnel(t, false));
+hubTest('a dedicated hub verifies the public route with the existing local admin enrollment',
+  {skip:process.platform === 'win32'}, t => exerciseTunnel(t, true));
+
+async function exerciseTunnel(t, dedicated) {
   const {init,join} = require('../scripts/hub');
   const {serve, openHub} = require('../lib/hub/server');
   const {directory,client} = require('../lib/hub/transport');
@@ -121,11 +126,16 @@ hubTest('a TLS-terminating proxy carries pinned enrollment, upload and revocatio
       checkServerIdentity:(_,cert)=>require('node:tls').checkServerIdentity('127.0.0.1',cert),
     });
   };
-  const dependencies = { connect, launch, relayPort };
+  // Exercise the dedicated control path with a real enrolled admin whose
+  // keys live outside the embedded hub's operator directory.
+  t.mock.method(os, 'homedir', () => dir);
+  const dependencies = { connect, launch, relayPort, dedicated };
   let hub = serve(dir, dependencies);
   await once(hub,'listening');
   const data = openHub(dir);
+  let dashboardAdmin;
   t.after(async () => {
+    dashboardAdmin?.close();
     proxy.close();
     hub.close();
     data.db.close();
@@ -142,16 +152,22 @@ hubTest('a TLS-terminating proxy carries pinned enrollment, upload and revocatio
     socket.on('error',()=>bridge.destroy());
   });
   const admin = data.devices.invite('operator','hub-admin','admin');
-  await join(file('operator'),admin);
+  const adminDir = file(dedicated ? 'local-dashboard' : 'operator');
+  await join(adminDir,admin);
+  if (dedicated) {
+    dashboardAdmin = require('../lib/hub/spoke').start(adminDir);
+    assert.equal((await dashboardAdmin.status()).operator,true);
+  }
   fs.writeFileSync(file('cloudflared'),'#!/bin/sh\necho "cloudflared version 2026.12.2"\n',{mode:0o700});
-  const act = (action, fields) => hub.tunnel.command({action,...fields});
+  const act = (action, fields) => dedicated
+    ? dashboardAdmin.setup({action,...fields}) : hub.tunnel.command({action,...fields});
   const info = await act('attach',{hostname:'board.example.com',token});
   assert.equal(info.running,true);
   assert.equal(JSON.stringify(info).includes(token),false);
   assert.equal(fs.statSync(file('connector.token')).mode & 0o777,0o600);
   assert.equal((await fetch(relayOrigin + '/api/pilot/teams')).status,404);
   assert.equal((await fetch(relayOrigin + '/burnboard/v1')).status,404);
-  const adminState = directory(file('operator'));
+  const adminState = directory(adminDir);
   const send = client(adminState,JSON.parse(adminState.read('spoke.json')));
   const invite = async () => (await send('/teams',{action:'invite',name:'reader',role:'member'})).invitation;
   assert.ok((await invite()).startsWith('bb1.'));
@@ -169,6 +185,8 @@ hubTest('a TLS-terminating proxy carries pinned enrollment, upload and revocatio
   failures.push('EAI_AGAIN');
   assert.equal((await act('test')).verified,true);
   assert.equal(lookups,7);
+  const overWan = client(adminState,{...JSON.parse(adminState.read('spoke.json')),tunnel:'board.example.com'},connect);
+  await assert.rejects(overWan('/operator',{action:'status'}),{status:404});
   const ticket = await invite();
   assert.ok(ticket.startsWith('bb2.'));
   failures.push('EACCES');
@@ -224,4 +242,4 @@ hubTest('a TLS-terminating proxy carries pinned enrollment, upload and revocatio
   await act('pause');
   assert.equal((await act('forget')).hostname,undefined);
   assert.equal(fs.existsSync(file('connector.token')),false);
-});
+}
