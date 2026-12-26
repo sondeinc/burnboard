@@ -150,6 +150,22 @@ dbTest('a busy database is read from a copy, and a late one completes earlier us
   assert.deepEqual([db, db + '-wal', db + '-shm'].map(f => fs.readFileSync(f).toString('base64')), before);
 });
 
+test('sessions run from T3 Code are found beside ~/.gemini unless a root is given', t => {
+  const { root, open } = setup(t);
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, ANTIGRAVITY_HOME: process.env.ANTIGRAVITY_HOME };
+  t.after(() => { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
+  process.env.HOME = process.env.USERPROFILE = root;
+  delete process.env.ANTIGRAVITY_HOME;
+  const standard = () => create({ argVal: (name, fallback) => fallback });
+  assert.equal(standard().looksLikeHome(), false);
+  const own = writeTranscript(path.join(root, '.t3', 'userdata', 'providers', 'antigravity', 'provider-1'), 'antigravity-acp', PARENT, rows);
+  assert.deepEqual(standard().allSessionFiles(), [own]);
+  assert.match(standard().watching, /providers/);
+  const cli = writeTranscript(path.join(root, '.gemini'), 'antigravity-cli', CHILD, rows);
+  assert.deepEqual(standard().allSessionFiles().sort(), [cli, own].sort());
+  assert.deepEqual(open().allSessionFiles(), []);
+});
+
 test('an absent install stays silent and finds nothing', () => {
   const saved = process.env.ANTIGRAVITY_HOME;
   process.env.ANTIGRAVITY_HOME = path.join(os.tmpdir(), 'burnboard-no-such-folder');

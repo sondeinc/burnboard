@@ -2,7 +2,8 @@
 
 ## Unreleased · Google Antigravity
 
-Burnboard now reads Google Antigravity sessions from `~/.gemini`, alongside Codex
+Burnboard now reads Google Antigravity sessions from `~/.gemini`, and those run from
+T3 Code in `~/.t3/userdata/providers/antigravity/`, alongside Codex
 and Claude Code. They appear in Live activity, History, Investigate, Trends, Usage
 & cost, Agents, Economy and team reports. The **Antigravity** button appears once
 Burnboard finds its data. Use `--antigravity-root` or `$ANTIGRAVITY_HOME` for

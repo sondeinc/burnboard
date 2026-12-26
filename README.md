@@ -151,7 +151,8 @@ It reads `projects/<project-slug>/<session-id>.jsonl` and the corresponding
 
 1. `--antigravity-root <dir>`
 2. `$ANTIGRAVITY_HOME` (burnboard's own variable)
-3. `~/.gemini`
+3. `~/.gemini`, plus the folders T3 Code keeps for its Antigravity providers in
+   `~/.t3/userdata/providers/antigravity/`
 
 The folder can be the parent or a single app folder inside it. burnboard reads the desktop app, CLI,
 IDE and editor-extension folders (`antigravity`, `antigravity-cli`, `antigravity-ide`,
