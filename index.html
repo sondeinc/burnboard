@@ -294,6 +294,10 @@
     border-radius: 5px; padding: 5px 8px; font: inherit; }
   select.repo-facet { max-width: 160px; }
 
+  #dataFolders { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--dim); }
+  #dataFolders summary { cursor: pointer; width: max-content; }
+  #dataFolders p span { display: block; margin-top: 3px; }
+  #dataFolders code { overflow-wrap: anywhere; }
   #overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; z-index: 20; }
   #overlay.on { display: block; }
   #detail { position: absolute; right: 0; top: 0; bottom: 0; width: min(780px, 94vw);
@@ -962,6 +966,7 @@
   </section>
   <section id="tab-investigate" hidden><div id="investigation"></div></section>
   <section id="tab-worktrees" hidden><div id="worktrees"><div class="empty">Mapping recorded worktrees…</div></div></section>
+  <details id="dataFolders"><summary>Data folders</summary><div id="dataFoldersBody" class="dim" aria-live="polite"></div></details>
 </main>
 
 <div id="overlay"><div id="detail"><span class="close" onclick="closeDetail()">×</span><div id="detailBody"></div></div></div>
@@ -1110,6 +1115,20 @@ function realCmd(s) {
   for (let i = 0; i < 8 && SETUP_CLAUSE.test(out); i++) out = out.replace(SETUP_CLAUSE, '').trim();
   return out || String(s == null ? '' : s).trim();
 }
+// Which folders burnboard reads, checked each time the list is opened.
+document.getElementById('dataFolders').addEventListener('toggle', async e => {
+  if (!e.target.open) return;
+  const body = document.getElementById('dataFoldersBody');
+  body.textContent = 'Checking folders…';
+  try {
+    const r = await fetch('/api/folders');
+    if (!r.ok) throw Error(r.status);
+    const { agents } = await r.json();
+    body.innerHTML = agents.map(a => `<p><b>${esc(a.label)}</b>${a.folders.map(f =>
+      `<span><code>${esc(f.path)}</code> ${f.found ? `${f.sessions.toLocaleString()} session${f.sessions === 1 ? '' : 's'}` : 'Nothing found here'}</span>`).join('')}</p>`).join('')
+      + '<p>Missing sessions? Restart Burnboard with <code>--root</code> (Codex), <code>--claude-root</code> or <code>--antigravity-root</code>. Repeat an option to read several folders, and include the ones listed here that you want to keep.</p>';
+  } catch (_) { body.textContent = 'Could not check the folders. Is Burnboard running?'; }
+});
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
 // use inside a double-quoted HTML attribute
 function attr(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }

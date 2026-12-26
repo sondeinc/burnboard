@@ -129,6 +129,18 @@ On startup burnboard locates each agent's home directory and prints what it foun
 can be absent — it just shows whichever it finds. Antigravity is not mentioned at all until its data
 exists or you name a folder for it.
 
+An agent can keep sessions somewhere else: a second account, a moved settings folder, or an app
+that gives it a private one. Open **Data folders** at the bottom of any page to see which folders
+burnboard reads and how many sessions each holds. To read several, repeat the option:
+
+```bash
+node server.js --claude-root ~/.claude --claude-root ~/.claude-work
+```
+
+Named folders replace the usual one, so include it if you still want it. A session found in two
+folders is counted once. If the folders belong to different accounts, account limits come from the
+first one.
+
 **Codex CLI**, in this order:
 
 1. `--root <dir>`
@@ -141,8 +153,9 @@ It picks the first one containing a `sessions/` directory.
 **Claude Code**, in this order:
 
 1. `--claude-root <dir>`
-2. `$CLAUDE_HOME`
-3. `~/.claude`
+2. `$CLAUDE_HOME` (burnboard's own variable)
+3. `$CLAUDE_CONFIG_DIR` (the same variable Claude Code itself honours)
+4. `~/.claude`
 
 It reads `projects/<project-slug>/<session-id>.jsonl` and the corresponding
 `<session-id>/subagents/agent-*.jsonl` transcripts underneath.

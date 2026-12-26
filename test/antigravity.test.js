@@ -160,7 +160,7 @@ test('sessions run from T3 Code are found beside ~/.gemini unless a root is give
   assert.equal(standard().looksLikeHome(), false);
   const own = writeTranscript(path.join(root, '.t3', 'userdata', 'providers', 'antigravity', 'provider-1'), 'antigravity-acp', PARENT, rows);
   assert.deepEqual(standard().allSessionFiles(), [own]);
-  assert.match(standard().watching, /providers/);
+  assert.deepEqual(standard().folders().map(f => [f.why, f.found]), [['~/.gemini', false], ['T3 Code', true]]);
   const cli = writeTranscript(path.join(root, '.gemini'), 'antigravity-cli', CHILD, rows);
   assert.deepEqual(standard().allSessionFiles().sort(), [cli, own].sort());
   assert.deepEqual(open().allSessionFiles(), []);
@@ -171,7 +171,7 @@ test('an absent install stays silent and finds nothing', () => {
   process.env.ANTIGRAVITY_HOME = path.join(os.tmpdir(), 'burnboard-no-such-folder');
   try {
     const source = create({ argVal: (_, fallback) => fallback });
-    assert.equal(source.rootWhy, '$ANTIGRAVITY_HOME');
+    assert.equal(source.folders()[0].why, '$ANTIGRAVITY_HOME');
     assert.equal(source.optional, false);
     assert.equal(source.looksLikeHome(), false);
     assert.deepEqual([source.allSessionFiles(), source.availableDates(), source.recentFiles(1e9)], [[], [], []]);
@@ -208,7 +208,7 @@ for (const present of [true, false]) {
     fs.mkdirSync(home);
     if (present) writeTranscript(path.join(home, '.gemini'), 'antigravity-cli', PARENT, rows.map(o => o.type === 'PLANNER_RESPONSE' ? { ...o, model: 'claude-opus-5-5-high' } : o));
     const env = { ...process.env, HOME: home, USERPROFILE: home };
-    delete env.ANTIGRAVITY_HOME; delete env.CODEX_HOME; delete env.CLAUDE_HOME;
+    delete env.ANTIGRAVITY_HOME; delete env.CODEX_HOME; delete env.CLAUDE_HOME; delete env.CLAUDE_CONFIG_DIR;
     const child = spawn(process.execPath, ['server.js', '--no-ai', '--no-spin-check', '--port', '0'], { cwd: path.join(root, 'app'), env });
     const exited = once(child, 'exit');
     t.after(async () => { child.kill(); await exited; });
