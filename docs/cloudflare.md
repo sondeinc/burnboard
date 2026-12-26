@@ -71,7 +71,10 @@ Open [Teams](http://localhost:4317/#teams) on that computer, select
    and checks its SHA-256 digest. Elsewhere, install cloudflared 2025.4.0 or
    later on the service's PATH and choose **Check again**. If the wizard
    finds a supported version it advances to **Route**.
-2. **Route** — Choose one method below. Check the hostname before submitting.
+2. **Route** — For a new dedicated tunnel, select **Create a tunnel and DNS
+   record**. This uses a temporary API token. Choose **Connect an existing
+   dedicated tunnel** only if you already have a tunnel for this hub in
+   Cloudflare. That method uses the tunnel's connector token.
 3. **Verify** — Test the public connection. Wait for **Verified** before
    inviting anyone. This checks the path through Cloudflare and the identity
    of this hub. A running process alone cannot confirm either.
@@ -80,19 +83,22 @@ Open [Teams](http://localhost:4317/#teams) on that computer, select
 
 Use a dedicated subdomain such as **burnboard** under **example.com**.
 
-1. Open [Cloudflare API tokens](https://dash.cloudflare.com/profile/api-tokens),
-   choose **Create token → Start from scratch** and name the token.
-2. Under **Entire Account**, search for `cloudflared`. In **Cloudflare One /
+1. Open [Cloudflare API tokens](https://dash.cloudflare.com/?to=/:account/settings/profile/api-tokens).
+   Choose **Create token**, name it **Burnboard setup** and select
+   **Start from scratch** under **Policies**.
+2. Choose **Start with an Account policy** and **Entire Account**.
+   Search for `cloudflared`. In **Cloudflare One /
    Zero Trust**, choose **Cloudflare One Connector: cloudflared → Edit**.
    Leave **Argo Tunnel (Legacy)** unchecked.
 3. Choose **+ Add policy → Specified Domains**. Select only your domain
    (for example, **example.com**). Under **DNS & Zones**, select **DNS → Edit**
    and **Zone → Read**. DNS Edit allows changes to every record in that domain.
-4. Set a short expiration and choose **Review token**. Check for **cloudflared
+4. Set a short expiration and choose **Continue to summary**. Check for **cloudflared
    Write**, **DNS Write** and **Zone Read**. DNS Read alone cannot create
    a record. See Cloudflare’s [permission reference](https://developers.cloudflare.com/fundamentals/api/reference/permissions/).
-5. Choose **Create token**, paste the token in the local Burnboard wizard and
-   select **Create tunnel and DNS**.
+5. Choose **Create token**. Copy the token while it is visible. Cloudflare
+   shows it once. Paste it in **Cloudflare API token** on the hub and select
+   **Create tunnel and DNS**.
 
 Burnboard checks for a name conflict, creates a
 remotely managed tunnel and adds a proxied CNAME. Existing records are kept.
@@ -104,8 +110,19 @@ Use only a tunnel you control. A tunnel administrator can change which local
 services the connector reaches. In Cloudflare, configure a published hostname
 with path `^/burnboard/v1$` and service `http://127.0.0.1:44320`. Return 404
 for unmatched traffic. Never point it at the dashboard (4317) or the private
-hub listener (44319). In the wizard enter the hostname and just the tunnel's
-**connector token**, omitting the install command.
+hub listener (44319).
+
+1. Open [Cloudflare Tunnels](https://dash.cloudflare.com/?to=/:account/tunnels)
+   in the account that owns the tunnel. Under **Networking → Tunnels**,
+   select your remotely managed Burnboard tunnel.
+2. On **Overview**, locate **Tunnel token** and select **Copy**.
+   See [Cloudflare's tunnel token guide](https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/).
+3. Enter the public hostname in Burnboard. Paste just the connector token
+   (usually starting with `eyJ`) into **Tunnel token**. Omit any install
+   command. Select **Connect tunnel**, then **Test connection**.
+
+Anyone with the connector token can run the tunnel. Share only Burnboard
+invitations with teammates.
 
 Both methods store the connector token in the private hub directory as
 `connector.token` with owner-only permissions. Keep this file private.
