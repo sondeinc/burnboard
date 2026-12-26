@@ -31,8 +31,7 @@ The circled **i** buttons explain each choice. Press Escape to dismiss a tip.
   other repositories grouped as Other. Prompts, paths, commands and provider
   credentials stay local. See [shared fields and roles](hub.md#what-is-shared).
 - Use fresh private state directories outside the checkout. Keep your existing
-  LAN configuration for rollback. Run one sharing mode per dashboard. Stop the
-  previous dashboard first or choose a different dashboard port with `--port`.
+  LAN configuration for rollback. Run one sharing mode per dashboard. Use **Teams → Turn off sharing** before changing modes.
 - Keep the dashboard and hub on loopback. Anyone who can use the local
   dashboard has that device's permissions. Protect the OS account and backups.
 
@@ -47,11 +46,11 @@ npm ci
 Run this on the computer that will stay online.
 
 ```bash
-node server.js --hub "$HOME/.local/state/burnboard/hub"
+node server.js
 ```
 
-Open [Teams](http://localhost:4317/#teams) on that computer and select
-**Cloudflare Tunnel**. Only the local hub operator sees these controls.
+Open [Teams](http://localhost:4317/#teams) on that computer, select
+**Host a hub**, then **Cloudflare Tunnel**. Only the local hub operator sees these controls.
 
 1. **Connector** — Install cloudflared. On Linux x64 and ARM64 the wizard
    downloads a [pinned release](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2)
@@ -107,15 +106,15 @@ says **Internet** and shows the intended hostname. Send it privately to the
 owner. Each code works once and expires after 15 minutes. Codes made before
 verification keep their direct address. Reissue them for Internet use.
 
-On each invited workstation, start Burnboard with a new directory.
+On each invited workstation, start Burnboard normally.
 
 ```bash
-node server.js --spoke "$HOME/.local/state/burnboard/spoke"
+node server.js
 ```
 
 Open [Teams → Join a team](http://localhost:4317/#teams), paste the code and
 confirm the destination with the administrator. Select **Join and share usage**.
-Restart with the same directory to reconnect without another invitation.
+Burnboard remembers the enrollment. After turning sharing off, choose **Reconnect to hub**.
 
 Back on the hub, refresh **Teams** and create or edit a team. Select the
 workstations and repository groups it can see. Members and managers see
@@ -126,7 +125,7 @@ compare **Usage & cost → Shared usage**. Reports use the hub's time zone.
 
 - **Startup** — Run the same hub command under your service manager with
   absolute paths, a fixed working directory and time zone. An enabled connector
-  starts with the hub. Configure each workstation to start its own spoke.
+  starts with the hub. Keep the same user and dashboard port on each machine.
 - **Hostname lookup fails** — When connecting to the public hub, Burnboard
   retries temporary DNS errors up to three times before sending any data.
   This covers verification, enrollment, sync and reports. If the hostname

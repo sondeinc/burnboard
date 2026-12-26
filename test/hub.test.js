@@ -201,7 +201,7 @@ hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin ad
   fs.symlinkSync(path.join(root,'node_modules'),at('node_modules'),'junction');
   fs.mkdirSync(at('codex/sessions'),{recursive:true});
   fs.mkdirSync(at('claude/projects'),{recursive:true});
-  const child=spawn(process.execPath,['server.js','--spoke',at('reader'),'--no-ai','--no-spin-check','--port','0',
+  const child=spawn(process.execPath,['server.js','--no-ai','--no-spin-check','--port','0',
     '--root',at('codex'),'--claude-root',at('claude'), '--antigravity-root', at('antigravity')],{cwd:at(''),env:{...process.env,HOME:at('')}});
   try {
     const base = await new Promise((resolve,reject) => {
@@ -215,6 +215,12 @@ hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin ad
       child.once('exit',()=>reject(Error(logs)));
     });
     const get = async route => (await fetch(base+'/api/pilot'+route)).json();
+    const local = async () => (await fetch(base+'/api/sharing')).json();
+    const change = (action,mode) => fetch(base+'/api/sharing',{method:'POST',
+      headers:{'Content-Type':'application/json',Origin:base}, body:JSON.stringify({action,mode})});
+    assert.equal((await local()).mode,'standalone');
+    assert.equal((await change('enable','pilot')).status,400);
+    assert.equal((await local()).mode,'standalone');
     assert.equal((await get('')).join,true);
     for (const guide of ['cloudflare','hub','team-pilot']) {
       const response = await fetch(base+'/guides/'+guide+'.md');
@@ -225,6 +231,12 @@ hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin ad
     assert.equal((await accept('https://example.org')).status,403);
     assert.equal((await accept(base)).status,200);
     assert.equal((await accept(base)).status,403);
+    assert.equal((await local()).mode,'spoke');
+    assert.equal((await change('disable')).status,200);
+    assert.equal((await get('')).enabled,false);
+    assert.equal((await local()).enrolled,true);
+    assert.equal((await change('enable','spoke')).status,200);
+    assert.equal((await local()).mode,'spoke');
     await team(admin,'Engineering',['alpha','reader'],['Sonde']);
     assert.equal((await get('')).hub,true);
     const sharing = await fetch(base+'/api/sharing',{ method:'POST', headers:{
@@ -238,6 +250,7 @@ hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin ad
     assert.equal((await post('https://example.org')).status,403);
     assert.equal((await post(base)).status,200);
     assert.ok((await admin.status()).stations.find(s=>s.name==='reader').received);
+    assert.equal((await local()).assignments,1);
     const sdk = path.join(root,'scripts/team-mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/client/');
     if (fs.existsSync(sdk)) await t.test('MCP shares team visibility and totals without write tools', async () => {
       const { pathToFileURL } = require('node:url');

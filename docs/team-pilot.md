@@ -50,11 +50,15 @@ On the connecting machine use the listener's IP and port, reverse the aliases an
 {"local":"station-a","peer":"station-b","role":"connect","host":"192.168.1.42","port":44317}
 ```
 
-Start from the checkout on each device. If another instance is already serving the same port, restart that instance with the pilot option. The initial scan can take several minutes.
+On each device, start Burnboard normally if needed.
 
 ```sh
-node server.js --pilot "$HOME/.local/state/burnboard/pilot" --port 4317
+node server.js
 ```
+
+Open **Teams** and select **Enable peer sharing** on both computers. If another
+mode is running, select **Turn off sharing** first. Each dashboard remembers
+your choice. The initial scan can take several minutes.
 
 Open [combined Usage](http://localhost:4317/#usage?scope=team) and select Workstation. Shared views include subagents by default. For reconciliation use All time with subagents on, compare each station to its local view, then check the combined totals and duplicates. Refresh after the next exchange. The UI also refreshes every minute while visible. A stale or missing station makes the report incomplete.
 
@@ -111,6 +115,6 @@ Register that command and its absolute script path with the MCP client. Set BURN
 ## Operations and limitations
 
 - The pilot retries every minute. A single transfer is limited to 64 MiB before and after compression. A larger backfill requires chunking in a future release. Check service logs and the last scan times.
-- Before certificate expiry, generate a replacement pair in a fresh protected directory on that machine, verify and exchange the new public certificate, update the files and restart both instances. Repeat if the listening IP changes. No automatic renewal is configured.
-- To disable sharing, stop both pilot processes and restart without `--pilot`. Disable the MCP entry in the client. To revoke a device, remove its peer.pem while stopped. The currently running listener retains its trust configuration until stopped.
+- Before certificate expiry, generate a replacement pair in a fresh protected directory on that machine, verify and exchange the new public certificate, turn off sharing, update the files and enable peer sharing again. Repeat if the listening IP changes. No automatic renewal is configured.
+- To disable sharing, select **Teams → Turn off sharing** on both computers. Disable the MCP entry in the client. To revoke a device, remove its peer.pem while stopped. The currently running listener retains its trust configuration until stopped.
 - To remove shared history, stop both instances and remove the pilot SQLite files and any journal or WAL sidecars **on both machines**, including backups as appropriate. Remove pilot keys if retiring the pair. The local transcripts and normal Burnboard cache are independent. Re-enrollment can backfill the same history again.

@@ -89,23 +89,17 @@ and a single-use secret valid for 15 minutes. Only accept invitations from a
 verified administrator. The invitation establishes which hub receives your
 workstation’s data. Never include it in a ticket, URL or command argument.
 
-On the workstation, paste the invitation at the hidden prompt.
+Start Burnboard normally on the workstation.
 
 ```bash
-npm ci
-SPOKE="$HOME/.local/state/burnboard/spoke"
-read -rs -p 'Invitation: ' invitation
-printf '\n'
-printf '%s' "$invitation" | node scripts/hub.js join "$SPOKE"
-unset invitation
+node server.js
 ```
 
-Enrollment generates a workstation key locally. Uploads begin when you start
-the dashboard in spoke mode. Check your transcript roots first.
-
-```bash
-node server.js --spoke "$SPOKE" --port 4317
-```
+Check the transcript roots. Open **Teams → Join a team**, paste the invitation,
+verify the destination and select **Join and share usage**. Enrollment creates
+a local key in the private spoke directory. Uploads start immediately. Future
+starts remember this choice. To reconnect after turning off sharing, choose
+**Reconnect to hub**.
 
 ## Add the rest of the team
 
@@ -148,18 +142,16 @@ transcripts. Restart the MCP client if the hub was offline at discovery time.
 
 ## Migration and rollback
 
-Keep the existing [pair pilot](team-pilot.md) data directories intact. Start a
-new hub and enroll each station with a fresh spoke directory. Stop the old
-dashboard on each machine before switching its service from `--pilot` to
-`--spoke`. Keep all existing root, port and privacy flags. The two modes are
-mutually exclusive. Each station backfills from its own logs. The old peer
-mirror is never forwarded.
+Keep the existing [pair pilot](team-pilot.md) directories intact. Select
+**Teams → Turn off sharing** on each machine, then join the hub by invitation.
+Keep existing root, port and privacy options. Each station backfills from its
+own logs. The old peer mirror is never forwarded.
 
 Recreate the chosen reporting teams once on the hub. Pilot filters were private
 and now require an explicit membership decision. Confirm all-time totals with
 subagents included, compare individual workstations and review duplicate counts.
-To roll back, stop spoke mode and restore each previous pilot command. Stop the
-hub if unused. Switching modes does not erase previously shared records.
+To roll back, turn off sharing and choose **Enable peer sharing** on both
+computers. Stop the hub if unused. Switching modes does not erase previously shared records.
 
 ### Antigravity and older releases
 

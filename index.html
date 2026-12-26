@@ -567,7 +567,7 @@
     <a href="#investigate" data-tab="investigate">Investigate</a>
     <a href="#worktrees" data-tab="worktrees">Worktrees</a>
     <a href="#trends" data-tab="trends">Trends</a>
-    <a href="#teams" data-tab="teams" id="teamsTab" hidden>Teams <span id="budgetCount" hidden></span></a>
+    <a href="#teams" data-tab="teams" id="teamsTab">Teams <span id="budgetCount" hidden></span></a>
     <a href="#agents" data-tab="agents">Agents</a>
     <a href="#economy" data-tab="economy">Economy</a>
   </nav>
@@ -598,6 +598,7 @@
     <div class="view-intro">
       <div><h2>Live activity</h2><p>Watch for repeated work and follow active threads.</p></div>
       <div class="view-links">
+        <a id="sharingStatus" href="#teams" title="Manage team sharing"><span role="status">Checking sharing…</span></a>
         <a id="activityUsage" href="#usage?range=today">Today’s usage &amp; cost →</a>
         <a id="activityCompare" hidden>Compare teams in Usage →</a>
       </div>
@@ -684,6 +685,25 @@
       <button id="teamRefresh">Refresh</button>
       <button id="teamNew" class="ta-primary" disabled>+ New team</button>
     </div>
+    <section id="membership" class="ta-panel" aria-labelledby="membershipTitle">
+      <div class="ta-head">
+        <div><h3 id="membershipTitle">Checking sharing…</h3><small id="membershipDetail"></small></div>
+        <button id="shareSpoke" class="ta-primary" hidden>Join a team</button>
+        <button id="shareHub" hidden>Host a hub</button>
+        <button id="sharePilot" hidden>Pair computers</button>
+        <button id="shareOff" hidden>Turn off sharing</button>
+      </div>
+      <p id="membershipMessage" role="alert"></p>
+    </section>
+    <form class="ta-panel cf-form" id="joinSpoke" hidden>
+      <h3>Join a team <button data-tip="join"></button></h3>
+      <div class="share-diagram" data-map="join"></div>
+      <p>Paste a single-use invitation from a trusted administrator. Check the destination before sharing your history.</p>
+      <label>Invitation<textarea name="invitation" rows="3" required spellcheck="false" autocomplete="off" maxlength="8192"></textarea></label>
+      <p id="joinDestination" role="status"></p>
+      <p>Share usage history, model names and token counts for Sonde, Burnboard and Other. Prompts, paths, commands and credentials stay local.</p>
+      <button class="ta-primary" disabled>Join and share usage</button>
+    </form>
     <p id="teamMessage" role="status"></p>
     <section id="sharingGuide" hidden aria-labelledby="sharingTitle">
       <h3 id="sharingTitle" tabindex="-1">Choose how to share usage</h3>
@@ -726,8 +746,7 @@
       </div>
       <div class="share-steps ta-panel" id="hostSteps" hidden tabindex="-1">
         <h4>WAN · On the computer that stays online</h4>
-        <p>Use Node 24 or later and OpenSSL. Run from the Burnboard directory after installing dependencies. Stop the previous instance on this port first. The host contributes its own usage as <b>hub-admin</b>.</p>
-        <pre>node server.js --hub "$HOME/.local/state/burnboard/hub"</pre>
+        <p>Use Node 24 or later and OpenSSL. Run from the Burnboard directory after installing dependencies. Choose <b>Host a hub</b> above. The host contributes its own usage as <b>hub-admin</b>.</p>
         <ol><li>Open <b>Teams → Cloudflare Tunnel</b> on the hub and follow the connector, route and verification steps.</li>
           <li>Once verified, choose <b>Invite workstation</b> and send each code privately.</li>
           <li>Add enrolled workstations to a team and select which repositories they can see.</li></ol>
@@ -735,8 +754,7 @@
       </div>
       <div class="share-steps ta-panel" id="joinSteps" hidden tabindex="-1">
         <h4>Join a LAN or WAN hub</h4>
-        <p>Ask your administrator for an invitation. Use Node 24 or later and OpenSSL. Start Burnboard in workstation mode with a new private folder.</p>
-        <pre>node server.js --spoke "$HOME/.local/state/burnboard/spoke"</pre>
+        <p>Ask your administrator for an invitation. Use Node 24 or later and OpenSSL. Turn off any current sharing first.</p>
         <p>Go to <b>Teams → Join a team</b>. Check the destination and approve sharing. No Cloudflare account or connector is needed here.</p>
       </div>
       <article class="ta-panel" id="pairOption">
@@ -749,20 +767,10 @@
         <h4>LAN · Set up both computers</h4>
         <ol><li>Choose a computer to listen for connections. Give each machine a different short name.</li>
           <li>Follow the <a href="/guides/team-pilot.md" target="_blank" rel="noreferrer">pairing guide ↗</a> to create a private folder and certificates on each computer. Exchange only the public certificates.</li>
-          <li>Start both dashboards with the paired configuration. Check that both workstations say <b>Fresh</b> in Teams.</li></ol>
-        <pre>node server.js --pilot "$HOME/.local/state/burnboard/pilot"</pre>
+          <li>Choose <b>Enable peer sharing</b> on both computers. Check that both workstations say <b>Fresh</b> in Teams.</li></ol>
       </div>
       <p class="share-privacy"><b>Privacy</b> Prompts, commands, paths and credentials stay local. <button data-tip="privacy"></button></p>
     </section>
-    <form class="ta-panel cf-form" id="joinSpoke" hidden>
-      <h3>Join a team <button data-tip="join"></button></h3>
-      <div class="share-diagram" data-map="join"></div>
-      <p>Paste a single-use invitation from a trusted administrator. Check the destination before sharing your history.</p>
-      <label>Invitation<textarea name="invitation" rows="3" required spellcheck="false" autocomplete="off" maxlength="8192"></textarea></label>
-      <p id="joinDestination" role="status"></p>
-      <p>Share usage history, model names and token counts for Sonde, Burnboard and Other. Prompts, paths, commands and credentials stay local.</p>
-      <button class="ta-primary" disabled>Join and share usage</button>
-    </form>
     <dialog id="cfWizard" class="cf-form" aria-labelledby="cfTitle">
       <div class="ta-head"><h2 id="cfTitle">Cloudflare Tunnel</h2><button id="cfClose" aria-label="Close tunnel settings">Close</button></div>
       <div class="share-diagram" data-map="operator"></div>
@@ -3785,6 +3793,7 @@ function instructionCost(r) {
   return r.agents || r.claude ? costUSD(r.agentsUSD + r.claudeUSD) : '–';
 }
 const usageView = window.BurnboardUsage?.mount();
+window.BurnboardSharing?.membership();
 const teamsView = window.BurnboardTeams?.mount(usageView?.ready);
 
 let curTab = 'running';
