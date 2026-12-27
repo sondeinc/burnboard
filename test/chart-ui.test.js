@@ -81,6 +81,38 @@ test('Pace puts the tally and selected resources outside the plot even on nested
   assert.ok(output.includes('pace-percent') && output.includes('100%'));
 });
 
+test('Requests keeps labels outside the plot, overlays resources and maps clicks to request slots', () => {
+  const script = inlineScripts()[1];
+  const source = script.slice(script.indexOf('const TOK_PARTS ='), script.indexOf('function kfmt(v)'));
+  const ui = {}, scale = [];
+  const draw = new Function('window','activityChartNow','fmt','kfmt','hhmmss',source+';return consumptionChart;')(
+    ui,0,String,v=>(scale.push(v),String(v)),String);
+  const series = [
+    {t:'2026-01-01T10:00:00Z',cum:100,cr:80,i:15,o:5},
+    {t:'2026-01-01T16:00:00Z',cum:1000,cr:850,i:40,o:10,reset:true},
+  ];
+  assert.ok(!draw(series,92,true).includes('pace-percent'));
+  assert.equal(Math.min(...scale),0,'the token scale never goes negative');
+  ui.BurnboardWorkstation = {requestOverlay:(times,w,h,labels)=>{
+    assert.deepEqual(times,series.map(p=>Date.parse(p.t)));
+    assert.ok(labels[1].includes('cache read: 850') && labels[1].includes('Context compacted'));
+    return {key:'CPU and GPU',svg:'<g class="ws-overlay"/>'};
+  }};
+  const output = draw(series,92,true);
+  const before = output.slice(0,output.indexOf('<svg'));
+  for (const label of ['<b>1000</b> billed tokens','Cache read','Input','Output','Compacted','2 requests','CPU and GPU'])
+    assert.ok(before.includes(label),label);
+  assert.ok(!before.includes('Cache write'),'only the token types in use are listed');
+  const plot = output.slice(output.indexOf('<svg'),output.indexOf('</svg>'));
+  assert.ok(plot.includes('ws-overlay') && !plot.includes('<text'));
+  assert.ok(output.includes('pace-percent'));
+
+  const at = script.slice(script.indexOf('function chartTimeAt('),script.indexOf('function jumpToEvent('));
+  const timeAt = new Function(at+';return chartTimeAt;')();
+  const svg = {dataset:{times:'10,20,30'}};
+  assert.deepEqual([0,.3,.34,.66,.7,1].map(f=>timeAt(svg,f)),[10,10,20,20,30,30]);
+});
+
 test('History overlays a smoothed trend on the token scale', () => {
   assert.ok(html.includes("lineLabel: 'smoothed trend'"));
   assert.ok(html.includes('lineSharedScale: true, lineSmooth: true'));

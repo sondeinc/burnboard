@@ -211,7 +211,6 @@
   .chartwrap { background: var(--panel2); border: 1px solid var(--border); border-radius: 6px;
     padding: 8px 10px 4px; margin: 8px 0; }
   .chart { width: 100%; display: block; }
-  .chart text { fill: var(--dim); font: 10px var(--mono); }
   .cols { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; margin-top: 12px; }
   .cols > div { min-width: 0; }
   @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
@@ -673,7 +672,7 @@
         </div>
       </div>
     </div>
-    <div class="ws-picker" id="wsOverlay" role="group" aria-label="Thread pace resources"></div>
+    <div class="ws-picker" id="wsOverlay" role="group" aria-label="Thread chart resources"></div>
     <div id="activeThreads"><div class="empty">Waiting for activity…</div></div>
     <h2 id="otherLiveTitle">Other live sessions</h2>
     <div id="live"></div>
@@ -1885,13 +1884,32 @@ function activityChart(series, H, clickable, threadId) {
     : consumptionChart(series, H, clickable, threadId);
 }
 
+// Both thread charts share this frame. Labels are HTML around the plot, because
+// text inside a stretched SVG distorts and covers the data.
+const chartAxis = format => [0, .25, .5, .75, 1].map(f => `<span>${format(f)}</span>`).join('');
+const chartClock = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+function chartFrame({ key, scale, ticks, plot, overlay, iw, ih, attrs, clickable }) {
+  return `<div class="pace">
+    <div class="pace-key">${key}${overlay.key}</div>
+    <div class="pace-grid">
+      <div class="pace-scale">${chartAxis(scale)}</div>
+      <svg class="chart pace-plot"${attrs} viewBox="0 0 ${iw} ${ih}" style="height:${ih}px" preserveAspectRatio="none">
+        ${clickable ? '<title>Click to jump to this time in the thread</title>' : ''}
+        ${plot}
+        ${overlay.svg}
+      </svg>
+      ${overlay.key ? `<div class="pace-scale pace-percent">${chartAxis(f => (1-f)*100+'%')}</div>` : ''}
+      <div class="pace-times">${chartAxis(ticks)}</div>
+    </div>
+  </div>`;
+}
+
 // Fixed-clock consumption lens. Every card uses the same [now - N hours, now]
 // domain, making pace comparable between sessions. The faint columns retain
 // exact bucket amounts; only the line/area is smoothed.
 function paceChart(series, H, clickable, threadId, hours) {
   H = H || 230;
   hours = +hours || 8;
-  // Axes and key use the dashboard font outside the scalable plotting area.
   const iw = 800, ih = H - 30;
   const bucketMinutes = hours < 1 ? .25 : hours === 1 ? 1 : hours <= 2 ? 2 : hours <= 8 ? 5 : hours <= 12 ? 10 : 15;
   const bucketLabel = bucketMinutes < 1 ? '15s' : bucketMinutes+'m';
@@ -1917,125 +1935,97 @@ function paceChart(series, H, clickable, threadId, hours) {
   const bw = Math.max(1, iw / count * 0.72);
   const bars = perHour.map((v, i) => v ? `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(v).toFixed(1)}"
     width="${bw.toFixed(1)}" height="${(ih - y(v)).toFixed(1)}" fill="var(--accent)" opacity="0.18"><title>${fmt(raw[i])} tokens in ${bucketLabel}</title></rect>` : '').join('');
-  const fractions = [0, .25, .5, .75, 1];
-  const axis = format => fractions.map(f => `<span>${format(f)}</span>`).join('');
-  const ticks = axis(f => new Date(start + f * (end-start)).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}));
   const chartAttrs = clickable ? ` data-chart-clickable="1" data-t0="${start}" data-t1="${end}"`
     + (threadId ? ` data-thread="${attr(threadId)}"` : '') : '';
   const total = raw.reduce((a, v) => a + v, 0);
   const overlay = window.BurnboardWorkstation?.overlay(start, end, iw, ih, raw) || { key: '', svg: '' };
-  return `<div class="pace">
-    <div class="pace-key">
-      <span class="pace-total"><b>${fmt(total)}</b> tokens in ${rangeLabel}</span>
+  return chartFrame({
+    key: `<span class="pace-total"><b>${fmt(total)}</b> tokens in ${rangeLabel}</span>
       <span class="pace-rate" title="Smoothed token rate per hour">Tokens/h</span>
-      <span class="pace-bars" title="Actual token use per interval">${bucketLabel} intervals</span>
-      ${overlay.key}
-    </div>
-    <div class="pace-grid">
-      <div class="pace-scale">${axis(f => kfmt(top * (1-f)))}</div>
-      <svg class="chart pace-plot"${chartAttrs} viewBox="0 0 ${iw} ${ih}" style="height:${ih}px" preserveAspectRatio="none">
-        ${clickable ? '<title>Click to jump to this time in the thread</title>' : ''}
-        ${bars}
+      <span class="pace-bars" title="Actual token use per interval">${bucketLabel} intervals</span>`,
+    scale: f => kfmt(top * (1-f)), ticks: f => chartClock(start + f * (end-start)),
+    plot: `${bars}
         <path d="${area}" fill="var(--accent)" opacity="0.1"/>
-        <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
-        ${overlay.svg}
-      </svg>
-      ${overlay.key ? `<div class="pace-scale pace-percent">${axis(f => (1-f)*100+'%')}</div>` : ''}
-      <div class="pace-times">${ticks}</div>
-    </div>
-  </div>`;
+        <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`,
+    overlay, iw, ih, attrs: chartAttrs, clickable,
+  });
 }
 
 function consumptionChart(series, H, clickable, threadId) {
   H = H || 230;
   if (!series || series.length < 2)
-    return `<svg class="chart" viewBox="0 0 800 ${H}" style="height:${H}px"><text x="12" y="24">Not enough data yet…</text></svg>`;
-  const W = 800, PL = 58, PR = 12, PT = 12, PB = 22;
-  const iw = W - PL - PR, ih = H - PT - PB;
+    return '<div class="pace">Not enough data yet…</div>';
+  const iw = 800, ih = H - 30, count = series.length;
   const times = series.map(p => Date.parse(p.t) || 0);
-  const t0 = times[0], t1 = times[times.length - 1] || t0 + 1;
   // usage-scaled x: one slot per request, not per clock tick. A session that
   // idles for six hours and then burns 40 requests in five minutes should show
   // 40 evenly spaced bars, not a wall of them crushed against the right edge.
-  const slots = Math.max(1, series.length - 1);
-  const x = (i) => PL + (i / slots) * iw;
+  const x = (i) => (i + .5) / count * iw;
 
   // running billed total: prefer server-computed `cum`, else accumulate `last`
   let acc = 0;
   const cum = series.map(p => (p.cum != null ? p.cum : (acc += (p.last || 0))));
   // pad the y-domain so the line doesn't pin the top/bottom edges of the box —
   // without this it always touches both corners (first point = bottom-left,
-  // last point = top-right) regardless of the actual shape of the data
+  // last point = top-right) regardless of the actual shape of the data.
+  // Token totals start at zero, so the padding stops there too.
   const minC = Math.min(...cum), maxC = Math.max(...cum);
-  const rawRange = (maxC - minC) || 1;
-  const pad = rawRange * 0.12;
-  const base = minC - pad, cMax = rawRange + pad * 2;
-  const yC = (v) => PT + ih - ((v - base) / cMax) * ih;
+  const pad = ((maxC - minC) || 1) * 0.12;
+  const base = Math.max(0, minC - pad), top = maxC + pad;
+  const yC = (v) => ih * (1 - (v - base) / (top - base));
 
-  let d = `M ${x(0).toFixed(1)} ${yC(cum[0]).toFixed(1)}`;
-  cum.forEach((v, i) => { d += ` L ${x(i).toFixed(1)} ${yC(v).toFixed(1)}`; });
-  const area = d + ` L ${x(slots).toFixed(1)} ${(PT + ih).toFixed(1)} L ${x(0).toFixed(1)} ${(PT + ih).toFixed(1)} Z`;
+  const d = cum.map((v, i) => `${i ? 'L' : 'M'} ${x(i).toFixed(1)} ${yC(v).toFixed(1)}`).join(' ');
+  const area = `${d} L ${x(count - 1).toFixed(1)} ${ih} L ${x(0).toFixed(1)} ${ih} Z`;
 
-  const bw = Math.max(1, iw / series.length * 0.6);
+  const bw = Math.max(1, iw / count * 0.6);
   // Stacked bottom-up, biggest bucket first: cache read is usually ~90%+ of a
   // request, so it forms the base and the parts you actually pay full rate for
   // ride on top, where the eye can find them against the bar's edge.
-  const stacked = series.some(p => partsTotal(p) > 0);
-  const barVal = (p) => stacked ? partsTotal(p) : (p.last || 0);
+  const parts = TOK_PARTS.filter(q => series.some(p => p[q.k] > 0));
+  const barVal = (p) => parts.length ? partsTotal(p) : (p.last || 0);
   const lastMax = Math.max(...series.map(barVal)) || 1;
+  const labels = series.map(p => [`${hhmmss(p.t)} — ${fmt(barVal(p))} billed`,
+    ...parts.map(q => `${q.label}: ${fmt(p[q.k] || 0)}`),
+    ...(p.reset ? ['Context compacted'] : [])].join('\n'));
   const bars = series.map((p, i) => {
     const tot = barVal(p);
     if (!tot) return '';
     const bh = (tot / lastMax) * ih * 0.55;
-    const bx = (x(i) - bw / 2).toFixed(1);
-    if (!stacked)
-      return `<rect x="${bx}" y="${(PT + ih - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="var(--purple)" opacity="0.2"/>`;
-    let y = PT + ih;
-    const segs = TOK_PARTS.map(q => {
-      const v = p[q.k] || 0;
-      if (!v) return '';
-      const h = (v / tot) * bh;
+    let y = ih;
+    const rect = (h, color, op) => {
       y -= h;
-      return `<rect x="${bx}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${q.color}" opacity="${q.op}"/>`;
-    }).join('');
-    return `<g><title>${hhmmss(p.t)} — ${fmt(tot)} billed\n${TOK_PARTS.map(q =>
-      `${q.label}: ${fmt(p[q.k] || 0)}`).join('\n')}</title>${segs}</g>`;
+      return `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${color}" opacity="${op}"/>`;
+    };
+    const segs = parts.length
+      ? parts.map(q => p[q.k] ? rect(p[q.k] / tot * bh, q.color, q.op) : '').join('')
+      : rect(bh, 'var(--accent)', .45);
+    return `<g><title>${labels[i]}</title>${segs}</g>`;
   }).join('');
 
   const marks = series.map((p, i) => p.reset
-    ? `<line x1="${x(i).toFixed(1)}" y1="${PT}" x2="${x(i).toFixed(1)}" y2="${PT + ih}" stroke="var(--yellow)" stroke-width="1" stroke-dasharray="3 2"/>
-       <text x="${x(i).toFixed(1)}" y="${PT + 9}" text-anchor="middle" fill="var(--yellow)">compacted</text>` : '').join('');
+    ? `<path d="M ${x(i).toFixed(1)} 0 V ${ih}" stroke="var(--yellow)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>` : '').join('');
 
-  let grid = '';
-  for (let g = 0; g <= 4; g++) {
-    const v = base + cMax * g / 4, yy = yC(v);
-    grid += `<line x1="${PL}" y1="${yy.toFixed(1)}" x2="${W - PR}" y2="${yy.toFixed(1)}" stroke="var(--border)" stroke-width="1"/>`;
-    grid += `<text x="${PL - 6}" y="${(yy + 3).toFixed(1)}" text-anchor="end">${kfmt(v)}</text>`;
-  }
-  const tlabel = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  // the cumulative line climbs left-to-right, so the top-left corner is the one
-  // reliably empty spot to name the stack's colours in
-  const legend = (!stacked || H < 130) ? '' : TOK_PARTS.map((q, i) => {
-    const ly = PT + 11 + i * 12;
-    return `<rect x="${PL + 6}" y="${ly - 7}" width="7" height="7" fill="${q.color}" opacity="${q.op}"/>`
-      + `<text x="${PL + 18}" y="${ly}">${q.label}</text>`;
-  }).join('');
+  const overlay = window.BurnboardWorkstation?.requestOverlay(times, iw, ih, labels) || { key: '', svg: '' };
   // threadId marks a chart whose timeline lives elsewhere — the handler opens
   // that session before jumping, rather than searching the page it sits on
-  const chartClass = clickable ? ` data-chart-clickable="1" data-t0="${t0}" data-t1="${t1}"`
+  const attrs = clickable ? ` data-chart-clickable="1" data-t0="${times[0]}" data-t1="${times[count - 1]}"`
     + ` data-times="${times.join(',')}"`
     + (threadId ? ` data-thread="${attr(threadId)}"` : '') : '';
-
-  return `<svg class="chart"${chartClass} viewBox="0 0 ${W} ${H}" style="height:${H}px" preserveAspectRatio="none">
-    ${grid}${bars}${marks}
-    <path d="${area}" fill="var(--accent)" opacity="0.08"/>
-    <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="1.3" stroke-linejoin="round"/>
-    <text x="${PL}" y="${H - 6}">${tlabel(t0)}</text>
-    <text x="${W - PR}" y="${H - 6}" text-anchor="end">${tlabel(t1)}</text>
-    ${legend}
-    <text x="${PL + iw / 2}" y="${H - 6}" text-anchor="middle">billed tokens, cumulative (line) · per-request tokens (bars) · x = requests${
-      clickable ? ' · click to jump the timeline' : ''}</text>
-  </svg>`;
+  return chartFrame({
+    key: `<span class="pace-total"><b>${fmt(maxC)}</b> billed tokens</span>
+      <span class="pace-rate" title="Running total of billed tokens, on the left scale">Cumulative</span>
+      ${parts.length ? '' : '<span class="pace-bars">Tokens per request</span>'}
+      ${parts.map(q => `<span class="pace-part" style="--gauge:${q.color};--strength:${q.op}" title="Bars show each request's tokens relative to the largest request">${
+        q.label[0].toUpperCase() + q.label.slice(1)}</span>`).join('')}
+      ${marks ? '<span class="pace-compacted">Compacted</span>' : ''}
+      <span title="Evenly spaced by request, not by clock time">${count} requests shown</span>`,
+    scale: f => kfmt(top - f * (top - base)),
+    ticks: f => chartClock(times[Math.min(count - 1, Math.floor(f * count))]),
+    plot: `${bars}${marks}
+        <path d="${area}" fill="var(--accent)" opacity="0.08"/>
+        <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`,
+    overlay, iw, ih, attrs, clickable,
+  });
 }
 function kfmt(v) {
   if (v >= 1e9) return (v / 1e9).toFixed(1) + 'B';
@@ -2321,7 +2311,6 @@ $('#runChartMode').addEventListener('click', (e) => {
   [...$('#runChartMode').children].forEach(x => x.classList.toggle('on', x === b));
   runChartMode = b.dataset.mode;
   $('#runChartHours').hidden = runChartMode !== 'pace';
-  $('#wsOverlay').hidden = runChartMode !== 'pace';
   if (lastSnap) render(lastSnap);
 });
 $('#runChartHours').addEventListener('change', (e) => {
@@ -2413,9 +2402,7 @@ document.addEventListener('click', async (e) => {
   const svg = e.target.closest('svg.chart[data-chart-clickable]');
   if (!svg) return;
   const box = svg.getBoundingClientRect();
-  const PL = 58, PR = 12, W = 800;
-  const frac = (e.clientX - box.left) / box.width;
-  const at = chartTimeAt(svg, svg.classList.contains('pace-plot') ? frac : (frac * W - PL) / (W - PL - PR));
+  const at = chartTimeAt(svg, (e.clientX - box.left) / box.width);
   if (at == null) return;
   const id = svg.dataset.thread;
   const showing = $('#overlay').classList.contains('on') && $('#detailBody').dataset.id === id;
@@ -2430,7 +2417,7 @@ function chartTimeAt(svg, frac) {
   // timestamp is the moment to land on — interpolating over the clock span
   // would point at a gap the chart never drew
   const times = (svg.dataset.times || '').split(',').filter(Boolean).map(Number);
-  if (times.length) return times[Math.round(f * (times.length - 1))];
+  if (times.length) return times[Math.min(times.length - 1, Math.floor(f * times.length))];
   const t0 = +svg.dataset.t0, t1 = +svg.dataset.t1;
   if (!t0 || !t1) return null;
   return t0 + f * (t1 - t0);
