@@ -140,6 +140,17 @@ test('home shows local sync health independently of hub report availability', as
   await new Promise(resolve => setImmediate(resolve));
   const text = () => select('#sharingStatus span').textContent;
   assert.equal(text(),'Team spoke · Awaiting sync');
+  assert.equal(select('#joinWan').hidden,false);
+  assert.equal(select('#wanJoin').hidden,false);
+  info.operator = true;
+  await refresh();
+  assert.equal(select('#joinWan').hidden,true);
+  assert.equal(select('#wanJoin').hidden,true);
+  info.operator = false;
+  info.viaTunnel = true;
+  await refresh();
+  assert.equal(select('#joinWan').hidden,false);
+  info.viaTunnel = false;
   assert.equal(select('#shareOff').hidden,false);
   info.lastSync = Date.now();
   await refresh();

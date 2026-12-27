@@ -80,6 +80,9 @@ directory, absolute Node and state paths, that TZ and restart on failure.
 In a second terminal on the hub, issue the first invitation. The workstation
 alias can contain lowercase letters, digits and hyphens, with a letter or
 digit first. Use up to 40 characters. The name `team` is reserved.
+The **Invite workstation** form converts uppercase letters to lowercase
+and spaces to hyphens. For example, `Alex WSL - laptop` becomes
+`alex-wsl-laptop`. The alias can differ from the computer's hostname.
 
 ```bash
 node scripts/hub.js invite "$HOME/.local/state/burnboard/hub" studio admin

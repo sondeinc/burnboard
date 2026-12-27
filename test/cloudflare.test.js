@@ -264,6 +264,7 @@ async function exerciseTunnel(t, dedicated) {
   lookups = 0;
   await assert.rejects(remote('/status'),{status:403});
   assert.equal(lookups,1);
+  if (dedicated) await exerciseWanInvitations(t,send,connect);
   hub.close();
   await once(hub,'close');
   hub = serve(dir,dependencies);
@@ -276,4 +277,52 @@ async function exerciseTunnel(t, dedicated) {
   await act('pause');
   assert.equal((await act('forget')).hostname,undefined);
   assert.equal(fs.existsSync(file('connector.token')),false);
+}
+
+async function exerciseWanInvitations(t, send, connect) {
+  const {createSharing} = require('../lib/sharing');
+  const hub = require('../scripts/hub'), spoke = require('../lib/hub/spoke');
+  const {join} = hub, {start} = spoke;
+  t.mock.method(hub,'join',(dir,code) => join(dir,code,connect));
+  t.mock.method(spoke,'start',(dir,tunnel) => start(dir,tunnel,connect));
+  const invite = async (name,role) => (await send('/teams',{action:'invite',name,role})).invitation;
+  const dashboard = () => createSharing(4317,()=>undefined,()=>{});
+  let app = dashboard();
+  await app.restore();
+  try {
+    const enroll = (invitation,currentId) => app.command({action:'joinWan',invitation,currentId});
+    await assert.rejects(enroll('bb1.invalid'),{status:400});
+    await assert.rejects(enroll('connector-token'),{status:400});
+    const code = await invite('desk','admin');
+    await enroll(code);
+    const original = app.status();
+    assert.equal(original.local,'desk');
+    assert.equal(original.viaTunnel,true);
+    const second = await invite('second','manager');
+    await assert.rejects(enroll(second),{status:409});
+    await assert.rejects(enroll(second,'stale'),{status:409});
+    await assert.rejects(enroll(code,original.enrollmentId),{status:400});
+    assert.equal((await app.active.status()).role,'admin');
+    assert.deepEqual(app.status().savedSpokes,[]);
+    await enroll(second,original.enrollmentId);
+    assert.equal((await app.active.status()).role,'manager');
+    assert.deepEqual(app.status().savedSpokes,[
+      {id:original.enrollmentId,name:'desk',endpoint:'board.example.com'},
+    ]);
+    await app.command({action:'disable'});
+    app = dashboard();
+    await app.restore();
+    const next = app.status();
+    assert.equal(next.local,'second');
+    assert.notEqual(next.savedSpokes[0].id,original.enrollmentId);
+    const use = id => app.command({action:'useSpoke',id,currentId:next.enrollmentId});
+    await assert.rejects(use('../spoke'),{status:409});
+    await use(next.savedSpokes[0].id);
+    assert.equal((await app.active.status()).role,'admin');
+    assert.equal(app.status().local,'desk');
+    await send('/teams',{action:'revoke',name:'second'});
+    const {enrollmentId,savedSpokes} = app.status();
+    await assert.rejects(app.command({action:'useSpoke',currentId:enrollmentId,id:savedSpokes[0].id}),{status:502});
+    assert.equal((await app.active.status()).role,'admin');
+  } finally { await app.command({action:'disable'}); }
 }

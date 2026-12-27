@@ -689,6 +689,7 @@
       <div class="ta-head">
         <div><h3 id="membershipTitle">Checking sharing…</h3><small id="membershipDetail"></small></div>
         <button id="shareSpoke" class="ta-primary" hidden>Join a team</button>
+        <button id="joinWan" aria-controls="joinSpoke" aria-expanded="false" hidden>Join WAN with code</button>
         <button id="shareHub" hidden>Host a hub</button>
         <button id="sharePilot" hidden>Pair computers</button>
         <button id="returnLan" hidden>Switch back to LAN</button>
@@ -699,16 +700,24 @@
         <button id="inviteWan" class="ta-primary" aria-haspopup="dialog" aria-controls="hubEnrollment" hidden>Invite via WAN</button>
         <button id="switchWan" class="ta-primary" hidden>Switch to WAN</button>
       </div>
+      <details id="savedSpokes" hidden>
+        <summary>Switch saved workstation</summary>
+        <div class="ta-actions" id="savedSpokeList"></div>
+      </details>
       <p id="membershipMessage" role="alert"></p>
     </section>
     <form class="ta-panel cf-form" id="joinSpoke" hidden>
-      <h3>Join a team <button data-tip="join"></button></h3>
+      <h3><b id="joinTitle">Join a team</b> <button data-tip="join"></button></h3>
+      <p id="joinCurrent" hidden></p>
       <div class="share-diagram" data-map="join"></div>
-      <p>Paste a single-use invitation from a trusted administrator. Check the destination before sharing your history.</p>
-      <label>Invitation<textarea name="invitation" rows="3" required spellcheck="false" autocomplete="off" maxlength="8192"></textarea></label>
+      <p id="joinHelp">Paste a single-use invitation from a trusted administrator. Check the destination before sharing your history.</p>
+      <label>Burnboard invitation code<textarea name="invitation" rows="3" required spellcheck="false" autocomplete="off" maxlength="8192" aria-describedby="joinHelp joinDestination"></textarea></label>
       <p id="joinDestination" role="status"></p>
       <p>Share usage history, model names and token counts for Sonde, Burnboard and Other. Prompts, paths, commands and credentials stay local.</p>
-      <button class="ta-primary" disabled>Join and share usage</button>
+      <div class="ta-actions">
+        <button type="button" id="cancelJoin">Cancel</button>
+        <button class="ta-primary" disabled>Join and share usage</button>
+      </div>
     </form>
     <p id="teamMessage" role="status"></p>
     <section id="sharingGuide" hidden aria-labelledby="sharingTitle">
@@ -740,7 +749,7 @@
             <dt>Requires</dt><dd>An online hub and a Cloudflare domain. Teammates only need Burnboard.</dd></dl>
           <div class="share-actions">
             <button data-plan="hostSteps" aria-controls="hostSteps" aria-expanded="false">Set up a WAN hub</button>
-            <button id="wanJoin" data-plan="joinSteps" aria-controls="joinSteps" aria-expanded="false">Join a team</button>
+            <button id="wanJoin" aria-controls="joinSpoke" aria-expanded="false" hidden>Join WAN with code</button>
             <button id="wanAction" class="ta-primary" hidden></button>
           </div>
         </article>
@@ -761,8 +770,8 @@
       </div>
       <div class="share-steps ta-panel" id="joinSteps" hidden tabindex="-1">
         <h4>Join a LAN or WAN hub</h4>
-        <p>Ask your administrator for an invitation. Use Node 24 or later and OpenSSL. Turn off any current sharing first.</p>
-        <p>Go to <b>Teams → Join a team</b>. Check the destination and approve sharing. No Cloudflare account or connector is needed here.</p>
+        <p>Ask your administrator for an invitation. Use Node 24 or later and OpenSSL. A spoke can join WAN without turning off sharing first.</p>
+        <p>In <b>Teams</b>, choose <b>Join WAN with code</b> for Internet access or <b>Join a team</b> for LAN. Check the destination and approve sharing. No Cloudflare account or connector is needed here.</p>
       </div>
       <article class="ta-panel" id="pairOption">
         <div class="share-eyebrow">LAN · Peer to peer <span hidden>Current setup</span></div>
@@ -899,7 +908,9 @@
       <h2 id="hubTitle">Invite workstation <button data-tip="role"></button></h2>
       <form id="hubForm">
         <p id="inviteDestination" hidden></p>
-        <label>Workstation alias<input name="station" type="text" placeholder="e.g. alex-laptop" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" autocomplete="off" aria-describedby="aliasHelp aliasReuse"></label>
+        <label>Workstation alias<input name="station" type="text" placeholder="e.g. alex-laptop" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="aliasFormat aliasFeedback aliasHelp aliasReuse"></label>
+        <p class="ta-note" id="aliasFormat">Use 1–40 lowercase letters, digits or hyphens. Start with a letter or digit. Spaces become hyphens. The alias “team” is reserved.</p>
+        <p id="aliasFeedback" role="status"></p>
         <p class="ta-note" id="aliasHelp">Choose a name your teammates will recognize. It doesn’t need to match the computer’s hostname. Burnboard automatically assigns this alias when the workstation joins.</p>
         <p class="ta-note" id="aliasReuse">If you reuse a revoked workstation’s alias, the replacement inherits its history and team memberships.</p>
         <label>Access<select name="access">
@@ -913,7 +924,7 @@
       </form>
       <div id="hubTicket" hidden>
         <p id="hubInviteRoute"></p>
-        <p class="ta-note">This code works once and expires in 2 hours. Send it privately. The owner can paste it in Teams → Join a team on their workstation. After enrollment, add the workstation to a team.</p>
+        <p class="ta-note">This code works once and expires in 2 hours. Send it privately. On the invited workstation, open Teams and choose Join WAN with code for Internet access or Join a team for LAN. After enrollment, add the workstation to a team.</p>
         <textarea readonly rows="4" aria-label="Invitation code" spellcheck="false"></textarea>
         <div class="ta-actions"><button id="hubCopy">Copy invitation</button><button class="ta-primary" id="hubDone">Done</button></div>
       </div>

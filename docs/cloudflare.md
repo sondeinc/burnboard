@@ -179,9 +179,17 @@ On each invited workstation, start Burnboard normally.
 node server.js
 ```
 
-Open [Teams → Join a team](http://localhost:4317/#teams), paste the code and
-confirm the destination with the administrator. Select **Join and share usage**.
+Open [Teams → Join WAN with code](http://localhost:4317/#teams). Paste the
+Burnboard invitation starting with `bb2.` and confirm the hostname with the
+administrator. Keep Cloudflare credentials private to the hub.
+Select **Join WAN and share usage**.
 Burnboard remembers the enrollment. After turning sharing off, choose **Reconnect to hub**.
+
+If this computer already shares usage, a new invitation creates a separate
+workstation identity. Confirm only if you want to share your available history
+under the new alias. Only one identity syncs at a time. Choose **Teams →
+Switch saved workstation** to return to the previous one. To see another
+team on the same hub, ask an admin to add your existing alias to that team.
 
 Back on the hub, refresh **Teams** and create or edit a team. Select the
 workstations and repository groups it can see. Members and managers see

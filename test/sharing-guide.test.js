@@ -131,6 +131,35 @@ test('WAN actions distinguish the local hub, existing LAN stations and connected
   assert.equal(select('#wanAction').hidden,true);
 });
 
+test('invitation aliases normalize typed names and explain invalid input without truncating it', () => {
+  const {select} = render({enabled:true,hub:true,operator:true});
+  const window = {};
+  const alias = {setSelectionRange() {}, setCustomValidity(message) { this.message = message; }};
+  select('#hubForm').elements = {station:alias};
+  select('#teamForm').elements = {budget:{}};
+  const script = fs.readFileSync(path.resolve(__dirname,'../lib/ui/teams.js'),'utf8');
+  new Function('window','document','$','setInterval',script)(window,{addEventListener(){}},select,()=>{});
+  window.BurnboardTeams.mount();
+  const type = value => {
+    alias.value = value;
+    alias.selectionStart = value.length;
+    alias.oninput({});
+    assert.equal(select('#aliasFeedback').textContent,alias.message);
+  };
+  alias.value = '';
+  for (const c of 'Ken WSL - kppc') type(alias.value+c);
+  assert.equal(alias.value,'ken-wsl-kppc');
+  assert.equal(alias.message,'');
+  for (const value of ['TEAM','-office','bad.name','x'.repeat(41)]) {
+    type(value);
+    assert.ok(alias.message);
+  }
+  assert.equal(alias.value.length,41);
+  type('desk--2');
+  assert.equal(alias.value,'desk--2');
+  assert.equal(alias.message,'');
+});
+
 test('the wizard pairs each setup method with its own token help and manual route steps', async () => {
   const {select,guide} = render({enabled:true,hub:true,operator:true});
   const window = {BurnboardGuide:guide};
