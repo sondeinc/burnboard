@@ -999,11 +999,14 @@
   <section id="tab-usage" hidden>
     <div class="view-intro">
       <div><h2 id="usageTitle">Usage &amp; cost</h2><p id="usagePurpose">Review token totals and estimated API costs over time.</p></div>
-      <div class="view-links"><a href="#running">View live threads →</a></div>
+      <div class="view-links"><a id="compareExit" hidden></a><a href="#running">View live threads →</a></div>
     </div>
     <div class="cost-controls" id="usageControls">
-      <span id="scopeLabel">Local</span>
-      <select id="pilotScope" aria-label="Workstation scope" hidden><option value="">Local</option><option value="team">Both workstations</option></select>
+      <div id="usageContext">
+        <span id="scopeLabel">Local</span>
+        <select id="pilotScope" aria-label="Team or workstation" hidden><option value="">Local</option><option value="team">Both workstations</option></select>
+        <a id="manageTeams" href="#teams" hidden>Manage teams</a>
+      </div>
       <span class="seg" id="costRange" role="group" aria-label="Request date range">
         <button data-range="today">Today</button><button data-range="week" title="Since Monday">This week</button><button data-range="24h">Past 24h</button><button data-range="7d">7 days</button><button data-range="30d" class="on">30 days</button><button data-range="90d">90 days</button><button data-range="all">All time</button>
       </span>
@@ -1015,25 +1018,24 @@
     <div id="usageLimits" hidden></div>
     <div id="usageHistory">
       <div class="cost-controls" id="usageScope">
-        <select id="costRepo" class="facet repo-facet" aria-label="Usage repository"></select>
-        <select id="costModel" class="facet" aria-label="Usage model"></select>
-        <select id="costEffort" class="facet" aria-label="Usage effort"></select>
-        <label><input type="checkbox" id="costSub"> Include subagents</label>
-        <a id="usageExplore" href="#trends" title="Open Trends with the same filters and its own time scale">Explore in Trends →</a>
-      </div>
-      <div id="compareBar" hidden>
-        <details id="comparePicker">
+        <details id="comparePicker" hidden>
           <summary>Compare teams</summary>
           <div class="compare-menu">
-            <div class="compare-head"><b>Add to chart</b><small>Up to 8 lines</small><button id="compareDone">Done</button></div>
+            <div class="compare-head"><b>Chart lines</b><small>Up to 8 lines</small><button id="compareDone">Done</button></div>
             <div id="compareChoices"></div>
             <small id="compareHint"></small>
           </div>
         </details>
-        <div id="compareChips"></div>
-        <a id="compareExit" hidden></a>
+        <select id="costRepo" class="facet repo-facet" aria-label="Usage repository"></select>
+        <select id="costModel" class="facet" aria-label="Usage model"></select>
+        <select id="costEffort" class="facet" aria-label="Usage effort"></select>
+        <label><input type="checkbox" id="costSub"> Include subagents</label>
+        <details id="pilotStatus" hidden>
+          <summary></summary>
+          <div id="syncDetails"></div>
+        </details>
+        <a id="usageExplore" href="#trends" title="Open Trends with the same filters and its own time scale">Explore in Trends →</a>
       </div>
-      <div id="pilotStatus" hidden></div>
       <div id="usageStatus" role="status"></div>
       <div id="usageReport" hidden>
         <div id="costSummary"></div>

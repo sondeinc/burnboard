@@ -25,6 +25,13 @@ const os = require('os');
 // config
 // ---------------------------------------------------------------------------
 const args = process.argv.slice(2);
+if (args[0] === 'service') {
+  require('./lib/wsl-service').main(args.slice(1)).catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+  return;
+}
 function argVal(name, def) {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] ? args[i + 1] : def;

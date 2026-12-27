@@ -64,7 +64,9 @@ Open [combined Usage](http://localhost:4317/#usage?scope=team) and select Workst
 
 ## Compare shared usage
 
-Open **Usage & cost → Compare teams**. Check any mix of up to eight teams, members and repository groups. **Compare all** replaces the lines with one category. Use **+ Add line** to edit the chart, or remove a line with its ×. Members are workstations. Projects use the three shared repository categories. To compare custom sets of repositories, save each set as a reporting team.
+Open **Usage & cost → Compare teams**. Check any mix of up to eight teams, members and repository groups. **Compare all** replaces the lines with one category. Use **Edit lines** to check or uncheck lines. **Manage teams** sits beside the scope selector. Expand the sync status to see workstation timestamps and excluded duplicates. Members are workstations. Projects use the three shared repository categories. To compare custom sets of repositories, save each set as a reporting team.
+
+The combined chart is the default. **Split by member** places each member on a separate row with the same time and value scales. For team or repository comparisons this is called **Split by line**. **Stack by model** fills each line with the models contributing to its total. Colors match across rows. Hover or use the arrow keys on a chart to inspect each interval. Both controls work independently. Model bands require a hub that returns model totals per interval.
 
 - For a team’s own members or repositories, use **Compare members** or **Compare repos** on its row in **Teams**. To compare across teams, choose **Both workstations** as the scope. The scope and filters apply to every line.
 - Switch **Cost** or **Tokens** to change the report units. The chart also offers requests, fresh input, cache reads and writes, output and instruction tokens. Hover or focus a legend entry to isolate a line. Use the arrow keys on the chart to inspect individual buckets.

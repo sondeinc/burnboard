@@ -70,3 +70,28 @@ test('Today and This week count request times from local midnight and Monday', (
   assert.equal(midnight.series.length, 1);
   assert.equal(midnight.grand.tokens, 100);
 });
+
+test('comparison model bands reconcile with every line, including overlapping membership and partial prices', () => {
+  const a = session([at(2), at(2, 'unknown'), at(1), at(26)]);
+  const b = session([at(2, 'gpt-6.3-astra')], 'codex');
+  const lines = [{key:'station:a', includes:r => r === a}, {key:'team:both', includes:() => true}];
+  for (const range of ['24h', '7d']) {
+    const d = usageReport([a,b], 'day', () => 'repo', range, now, lines);
+    assert.equal(d.grand.requests, range === '24h' ? 4 : 5);
+    assert.deepEqual(d.series[0].lines, {});
+    for (const slot of d.series) {
+      for (const cell of Object.values(slot.lines)) {
+        const { models, ...totals } = cell;
+        for (const [metric, total] of Object.entries(totals)) {
+          const sum = Object.values(models).reduce((n,m) => n + m[metric], 0);
+          assert.ok(Math.abs(sum-total) < 1e-10, metric);
+        }
+      }
+    }
+    const mixed = d.series.find(s => s.lines['station:a']?.unpriced);
+    assert.equal(mixed.lines['station:a'].models.unknown.unpriced, 1);
+    assert.equal(mixed.lines['station:a'].models['gpt-6.3-astra'], undefined);
+    assert.equal(mixed.lines['team:both'].models['gpt-6.3-astra'].tokens, 100);
+    assert.equal(mixed.values.claude.models, undefined);
+  }
+});
