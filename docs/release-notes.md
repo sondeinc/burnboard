@@ -1,5 +1,16 @@
 # Burnboard release notes
 
+## Unreleased · Workstation performance
+
+Expand **Workstation** in **Live activity** to compare CPU, memory, GPU,
+VRAM or disk utilization with local thread load. In **Pace**, choose
+multiple **Workstation overlays** to compare resources alongside token
+consumption. The color key and token total sit above each plot. **Teams → Share utilization**
+optionally shares a short-lived summary with authorized teammates and hub
+admins. [Platform coverage and privacy](../README.md#live-activity)
+
+Provider icons now stay small inside **Usage & cost** chart tooltips.
+
 ## Unreleased · Sharing controls
 
 Select the sharing indicator on **Live activity** to join a hub, host one,

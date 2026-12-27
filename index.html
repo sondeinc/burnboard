@@ -554,6 +554,7 @@
 </style>
 <link rel="stylesheet" href="/usage.css">
 <link rel="stylesheet" href="/teams.css">
+<link rel="stylesheet" href="/workstation.css">
 </head>
 <body>
 <header>
@@ -607,6 +608,37 @@
       <div id="usageSummary"></div>
       <a href="#usage?mode=limits">Limits &amp; resets →</a>
     </div>
+    <details id="workstation">
+      <summary>
+        <span class="ws-title"><strong>Workstation</strong><small id="wsScope">This computer</small></span>
+        <span id="wsReadings">Reading performance…</span>
+        <span class="fr-chevron" aria-hidden="true"></span>
+      </summary>
+      <div class="ws-history">
+        <div class="ws-legend">
+          <div class="ws-picker" id="wsMetric" role="group" aria-label="Workstation chart resources"></div>
+          <span><span class="ws-box"></span> Running threads · All local agents</span>
+          <select id="wsRange" aria-label="Workstation history range">
+            <option value="5">5 min</option><option value="30">30 min</option><option value="120">2h</option>
+            <option value="240">4h</option><option value="480">8h</option><option value="720">12h</option><option value="1440">24h</option>
+          </select>
+          <output id="wsReadout" for="wsPlot"></output>
+        </div>
+        <div class="ws-axes">
+          <span>100%<br>50%<br>0%</span>
+          <div id="wsPlot" tabindex="0" role="slider" aria-label="Compare utilization and running threads" aria-valuemin="0">
+            <svg viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <i hidden></i>
+          </div>
+          <span id="wsThreadScale"></span>
+        </div>
+        <div id="wsTicks"></div>
+        <div id="wsEmpty"></div>
+        <small>Peak utilization and peak running threads per interval. Gaps mean no sample. Activity on the whole computer can affect these readings.</small>
+      </div>
+      <div id="wsDetails"></div>
+      <div class="ws-foot"><span id="wsTime"></span><a id="wsPrivacy" href="#teams">Utilization sharing settings →</a></div>
+    </details>
     <div class="fr-monitor">
       <a id="watchToggle" href="#running?attention=spin" aria-expanded="false" aria-controls="attention">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
@@ -630,6 +662,7 @@
             <button data-mode="requests">Requests</button><button data-mode="pace" class="on">Pace</button>
           </span>
           <select id="runChartHours" title="pace window">
+            <option value="0.25">15 min</option><option value="0.5">30 min</option><option value="1">1h</option>
             <option value="2">2h</option><option value="4">4h</option><option value="8" selected>8h</option><option value="12">12h</option><option value="24">24h</option>
           </select>
         </div>
@@ -640,6 +673,7 @@
         </div>
       </div>
     </div>
+    <div class="ws-picker" id="wsOverlay" role="group" aria-label="Thread pace resources"></div>
     <div id="activeThreads"><div class="empty">Waiting for activity…</div></div>
     <h2 id="otherLiveTitle">Other live sessions</h2>
     <div id="live"></div>
@@ -701,6 +735,13 @@
         <div><h3 id="wanTitle"></h3><small id="wanInstructions"></small></div>
         <button id="inviteWan" class="ta-primary" aria-haspopup="dialog" aria-controls="hubEnrollment" hidden>Invite via WAN</button>
         <button id="switchWan" class="ta-primary" hidden>Switch to WAN</button>
+      </div>
+      <div id="wsSharing" class="ta-head" hidden>
+        <div><h3 id="wsSharingTitle">Workstation utilization</h3>
+          <small>Share CPU, memory, GPU, video memory and disk percentages once a minute with your teammates and hub admins. WSL readings are labeled. The hub keeps only the latest sample for up to two minutes.</small>
+          <small id="wsSharingState" role="status"></small>
+        </div>
+        <button id="wsToggle">Share utilization</button>
       </div>
       <details id="savedSpokes" hidden>
         <summary>Switch saved workstation</summary>
@@ -1059,6 +1100,7 @@
 <script src="/usage.js"></script>
 <script src="/sharing-guide.js"></script>
 <script src="/sharing.js"></script>
+<script src="/workstation.js"></script>
 <script src="/teams.js"></script>
 <script src="/progress.js"></script>
 <script src="/spin-activity.js"></script>
@@ -1275,6 +1317,7 @@ function connect() {
 
 $('#livePause').addEventListener('click', () => {
   livePaused = !livePaused;
+  window.BurnboardWorkstation?.pause(livePaused);
   $('#livePause').classList.toggle('on', livePaused);
   $('#livePause').textContent = livePaused ? '▶ Resume' : '⏸ Pause';
   if (livePaused) $('#hdrstat').textContent = 'Live activity paused';
@@ -1848,9 +1891,11 @@ function activityChart(series, H, clickable, threadId) {
 function paceChart(series, H, clickable, threadId, hours) {
   H = H || 230;
   hours = +hours || 8;
-  const W = 800, PL = 58, PR = 12, PT = 12, PB = 22;
-  const iw = W - PL - PR, ih = H - PT - PB;
-  const bucketMinutes = hours <= 2 ? 2 : hours <= 8 ? 5 : hours <= 12 ? 10 : 15;
+  // Axes and key use the dashboard font outside the scalable plotting area.
+  const iw = 800, ih = H - 30;
+  const bucketMinutes = hours < 1 ? .25 : hours === 1 ? 1 : hours <= 2 ? 2 : hours <= 8 ? 5 : hours <= 12 ? 10 : 15;
+  const bucketLabel = bucketMinutes < 1 ? '15s' : bucketMinutes+'m';
+  const rangeLabel = hours < 1 ? hours*60+'m' : hours+'h';
   const bucketMs = bucketMinutes * 60000;
   const end = activityChartNow, start = end - hours * 3600000;
   const count = Math.ceil((end - start) / bucketMs);
@@ -1863,37 +1908,42 @@ function paceChart(series, H, clickable, threadId, hours) {
   }
   const perHour = raw.map(v => v * 3600000 / bucketMs);
   const trend = smoothValues(perHour, 2);
-  const top = Math.max(...perHour, ...trend, 1);
-  const x = (i) => PL + ((i + 0.5) / count) * iw;
-  const y = (v) => PT + ih - (v / top) * ih;
+  const top = Math.max(...perHour, ...trend, 4);
+  const x = i => (i + .5) / count * iw;
+  const y = v => ih * (1 - v / top);
   const points = trend.map((v, i) => [x(i), y(v)]);
-  const line = smoothSvgPath(points, PT, PT + ih);
-  const area = `${line} L ${x(count - 1).toFixed(2)} ${(PT + ih).toFixed(2)} L ${x(0).toFixed(2)} ${(PT + ih).toFixed(2)} Z`;
+  const line = smoothSvgPath(points, 0, ih);
+  const area = `${line} L ${x(count - 1).toFixed(2)} ${ih} L ${x(0).toFixed(2)} ${ih} Z`;
   const bw = Math.max(1, iw / count * 0.72);
   const bars = perHour.map((v, i) => v ? `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(v).toFixed(1)}"
-    width="${bw.toFixed(1)}" height="${(PT + ih - y(v)).toFixed(1)}" fill="var(--purple)" opacity="0.16"><title>${fmt(raw[i])} tokens in ${bucketMinutes}m</title></rect>` : '').join('');
-  let grid = '';
-  for (let g = 0; g <= 4; g++) {
-    const v = top * g / 4, yy = y(v);
-    grid += `<line x1="${PL}" y1="${yy.toFixed(1)}" x2="${W - PR}" y2="${yy.toFixed(1)}" stroke="var(--border)" stroke-width="1"/>`;
-    grid += `<text x="${PL - 6}" y="${(yy + 3).toFixed(1)}" text-anchor="end">${kfmt(v)}</text>`;
-  }
-  const timeLabel = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const ticks = [0, .25, .5, .75, 1].map((f, i) => {
-    const xx = PL + f * iw;
-    return `<text x="${xx.toFixed(1)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}">${timeLabel(start + f * (end - start))}</text>`;
-  }).join('');
+    width="${bw.toFixed(1)}" height="${(ih - y(v)).toFixed(1)}" fill="var(--accent)" opacity="0.18"><title>${fmt(raw[i])} tokens in ${bucketLabel}</title></rect>` : '').join('');
+  const fractions = [0, .25, .5, .75, 1];
+  const axis = format => fractions.map(f => `<span>${format(f)}</span>`).join('');
+  const ticks = axis(f => new Date(start + f * (end-start)).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}));
   const chartAttrs = clickable ? ` data-chart-clickable="1" data-t0="${start}" data-t1="${end}"`
     + (threadId ? ` data-thread="${attr(threadId)}"` : '') : '';
   const total = raw.reduce((a, v) => a + v, 0);
-  return `<svg class="chart"${chartAttrs} viewBox="0 0 ${W} ${H}" style="height:${H}px" preserveAspectRatio="none">
-    ${grid}${bars}
-    <path d="${area}" fill="var(--accent)" opacity="0.12"/>
-    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linejoin="round"/>
-    ${ticks}
-    <text x="${PL + iw / 2}" y="${PT + 11}" text-anchor="middle">${fmt(total)} tokens in ${hours}h · smoothed tokens/hour · ${bucketMinutes}m actual buckets${
-      clickable ? ' · click to jump the timeline' : ''}</text>
-  </svg>`;
+  const overlay = window.BurnboardWorkstation?.overlay(start, end, iw, ih, raw) || { key: '', svg: '' };
+  return `<div class="pace">
+    <div class="pace-key">
+      <span class="pace-total"><b>${fmt(total)}</b> tokens in ${rangeLabel}</span>
+      <span class="pace-rate" title="Smoothed token rate per hour">Tokens/h</span>
+      <span class="pace-bars" title="Actual token use per interval">${bucketLabel} intervals</span>
+      ${overlay.key}
+    </div>
+    <div class="pace-grid">
+      <div class="pace-scale">${axis(f => kfmt(top * (1-f)))}</div>
+      <svg class="chart pace-plot"${chartAttrs} viewBox="0 0 ${iw} ${ih}" style="height:${ih}px" preserveAspectRatio="none">
+        ${clickable ? '<title>Click to jump to this time in the thread</title>' : ''}
+        ${bars}
+        <path d="${area}" fill="var(--accent)" opacity="0.1"/>
+        <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+        ${overlay.svg}
+      </svg>
+      ${overlay.key ? `<div class="pace-scale pace-percent">${axis(f => (1-f)*100+'%')}</div>` : ''}
+      <div class="pace-times">${ticks}</div>
+    </div>
+  </div>`;
 }
 
 function consumptionChart(series, H, clickable, threadId) {
@@ -2271,10 +2321,14 @@ $('#runChartMode').addEventListener('click', (e) => {
   [...$('#runChartMode').children].forEach(x => x.classList.toggle('on', x === b));
   runChartMode = b.dataset.mode;
   $('#runChartHours').hidden = runChartMode !== 'pace';
+  $('#wsOverlay').hidden = runChartMode !== 'pace';
   if (lastSnap) render(lastSnap);
 });
 $('#runChartHours').addEventListener('change', (e) => {
   runChartHours = +e.target.value || 8;
+  if (lastSnap) render(lastSnap);
+});
+$('#wsOverlay').addEventListener('change', () => {
   if (lastSnap) render(lastSnap);
 });
 
@@ -2361,7 +2415,7 @@ document.addEventListener('click', async (e) => {
   const box = svg.getBoundingClientRect();
   const PL = 58, PR = 12, W = 800;
   const frac = (e.clientX - box.left) / box.width;
-  const at = chartTimeAt(svg, (frac * W - PL) / (W - PL - PR));
+  const at = chartTimeAt(svg, svg.classList.contains('pace-plot') ? frac : (frac * W - PL) / (W - PL - PR));
   if (at == null) return;
   const id = svg.dataset.thread;
   const showing = $('#overlay').classList.contains('on') && $('#detailBody').dataset.id === id;
@@ -3890,6 +3944,7 @@ function showTab(name, restoreInvestigation = true) {
   if (curTab !== name && (name === 'running' || name === 'usage') && !params.has('attention')) window.scrollTo(0, 0);
   curTab = name;
   for (const t of TABS) $('#tab-' + t).hidden = t !== name;
+  window.BurnboardWorkstation?.refresh();
   for (const a of $('#tabs').children) {
     const selected = a.dataset.tab === name;
     a.classList.toggle('on', selected);

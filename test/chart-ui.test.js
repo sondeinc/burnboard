@@ -46,6 +46,13 @@ test('removed Tokyo Night preference migrates to Burnboard', () => {
   assert.equal(document.documentElement.dataset.theme, 'burnboard');
 });
 
+test('the plot fills its container without stretching the Antigravity icon inside the usage tooltip', () => {
+  const css = fs.readFileSync(path.resolve(__dirname,'../lib/ui/usage.css'),'utf8');
+  assert.ok(css.includes('#usagePlot > svg'));
+  assert.ok(!css.includes('#usagePlot svg'));
+  assert.ok(css.includes('#usageTip .mlogo'));
+});
+
 test('Activity exposes a fixed-time pace lens with an 8-hour default', () => {
   assert.ok(html.includes('id="runChartMode"'));
   assert.ok(html.includes('data-mode="pace" class="on"'));
@@ -53,6 +60,25 @@ test('Activity exposes a fixed-time pace lens with an 8-hour default', () => {
   assert.ok(html.includes("let runChartMode = 'pace';"));
   assert.ok(html.includes('function paceChart('));
   assert.ok(html.includes('const end = activityChartNow, start = end - hours * 3600000;'));
+});
+
+test('Pace puts the tally and selected resources outside the plot even on nested cards', () => {
+  const script = inlineScripts()[1];
+  const source = script.slice(script.indexOf('const TOK_PARTS ='), script.indexOf('function kfmt(v)'));
+  const now = Date.now();
+  const ui = {};
+  const draw = new Function('window','activityChartNow','fmt','kfmt',source+';return paceChart;')(
+    ui,now,String,String);
+  const chart = () => draw([{t:new Date(now).toISOString(),last:123}],92,true,null,8);
+  assert.ok(!chart().includes('pace-percent'));
+  ui.BurnboardWorkstation = {overlay:()=>({key:'CPU and GPU',svg:'<g class="ws-overlay"/>'})};
+  const output = chart();
+  const before = output.slice(0,output.indexOf('<svg'));
+  assert.ok(before.includes('<b>123</b> tokens in 8h'));
+  assert.ok(before.includes('CPU and GPU'));
+  const plot = output.slice(output.indexOf('<svg'),output.indexOf('</svg>'));
+  assert.ok(plot.includes('ws-overlay') && !plot.includes('<text'));
+  assert.ok(output.includes('pace-percent') && output.includes('100%'));
 });
 
 test('History overlays a smoothed trend on the token scale', () => {

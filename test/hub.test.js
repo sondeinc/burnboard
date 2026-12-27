@@ -85,6 +85,52 @@ async function team(admin, name, stations, repos) {
   await admin.administer({ action:'create', revision, team:{name,stations,repos,budget:null} });
   return (await admin.list()).find(t => t.name === name);
 }
+hubTest('workstation readings require local opt-in, respect team access, expire and clear on revocation', async t => {
+  const {admin,enroll,at,stop,listen} = await fixture(t);
+  const sender = await enroll('desk'), viewer = await enroll('laptop'), outside = await enroll('outside');
+  const workstation = require('../lib/workstation');
+  const sensor = t.mock.method(workstation,'snapshot',async () => ({
+    cpu:43.2,ram:{total:100,used:74},gpus:[],wsl:false,private:'never share',
+  }));
+  const group = await team(admin,'Pair',['desk','laptop'],['Other']);
+  const sample = async user => (await user.dashboard()).stations.find(s=>s.name==='desk')?.utilization;
+  await upload(sender,record('hello','Other',10));
+  assert.equal(sender.health().shareUtilization,false);
+  assert.equal(sensor.mock.callCount(),0);
+  assert.equal(await sample(viewer),undefined);
+  await sender.setUtilization(true);
+  const first = await sample(viewer);
+  assert.deepEqual(first,{cpu:43,ram:74,gpu:null,vram:null,disk:null,wsl:false,at:first.at});
+  assert.deepEqual(await sample(admin),first);
+  assert.ok(!(await outside.dashboard()).stations.some(s=>s.name==='desk'));
+  assert.ok(!JSON.stringify(await viewer.status()).includes('utilization'));
+  const {directory,client} = require('../lib/hub/transport');
+  const state = directory(at('desk')), config = JSON.parse(state.read('spoke.json'));
+  assert.equal(config.shareUtilization,true);
+  const send = client(state,config);
+  const {at:received,...valid} = first;
+  for (const change of [{cpu:130},{ram:'74'},{name:'alpha'},{path:'private'},{at:received},{wsl:1}])
+    await assert.rejects(send('/utilization',{sample:{...valid,...change}}),{status:400});
+  assert.deepEqual(await sample(viewer),first);
+  const clock = t.mock.method(Date,'now',()=>received+120000);
+  assert.equal(await sample(viewer),undefined);
+  clock.mock.restore();
+  await sender.sync();
+  assert.ok(await sample(viewer));
+  await admin.administer({action:'delete',revision:(await admin.dashboard()).revision,id:group.id});
+  assert.equal(await sample(viewer),undefined);
+  await sender.setUtilization(false);
+  assert.equal(await sample(admin),undefined);
+  await sender.setUtilization(true);
+  await stop(); await listen();
+  assert.equal(await sample(admin),undefined);
+  await sender.sync();
+  assert.ok(await sample(admin));
+  await admin.administer({action:'revoke',name:'desk'});
+  assert.equal(await sample(admin),undefined);
+  await denied(()=>send('/utilization',{sample:valid}));
+});
+
 hubTest('hub invitations expire, are single use and cannot revive a revoked identity', async t => {
   const { admin, enroll, devices, at, stop, listen } = await fixture(t);
   const https = require('node:https');
@@ -227,6 +273,14 @@ hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin ad
     const change = (action,mode) => fetch(base+'/api/sharing',{method:'POST',
       headers:{'Content-Type':'application/json',Origin:base}, body:JSON.stringify({action,mode})});
     assert.equal((await local()).mode,'standalone');
+    const performance = await fetch(base+'/api/workstation');
+    assert.equal(performance.status,200);
+    assert.equal(performance.headers.get('cache-control'),'no-store');
+    const readings = await performance.json();
+    assert.ok(readings.ram.total > 0);
+    assert.ok(!JSON.stringify(readings).includes(at('')));
+    assert.equal((await fetch(base+'/api/workstation',{headers:{origin:'https://example.org'}})).status,403);
+    assert.equal((await fetch(base+'/api/workstation',{headers:{'cf-ray':'test'}})).status,403);
     assert.equal((await change('enable','pilot')).status,400);
     assert.equal((await local()).mode,'standalone');
     assert.equal((await get('')).join,true);
@@ -240,6 +294,15 @@ hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin ad
     assert.equal((await accept(base)).status,200);
     assert.equal((await accept(base)).status,403);
     assert.equal((await local()).mode,'spoke');
+    const setUtil = (currentId,enabled,origin=base) => fetch(base+'/api/sharing',{method:'POST',
+      headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify({action:'shareUtilization',currentId,enabled})});
+    const {enrollmentId} = await local();
+    assert.equal((await setUtil('stale',true)).status,409);
+    assert.equal((await setUtil(enrollmentId,true,'https://example.org')).status,403);
+    assert.equal((await local()).shareUtilization,false);
+    assert.equal((await setUtil(enrollmentId,true)).status,200);
+    assert.equal((await local()).shareUtilization,true);
+    assert.equal((await setUtil(enrollmentId,false)).status,200);
     assert.equal((await change('disable')).status,200);
     assert.equal((await get('')).enabled,false);
     assert.equal((await local()).enrolled,true);
