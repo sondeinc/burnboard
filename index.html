@@ -554,6 +554,7 @@
 </style>
 <link rel="stylesheet" href="/usage.css">
 <link rel="stylesheet" href="/teams.css">
+<link rel="stylesheet" href="/workstation.css">
 </head>
 <body>
 <header>
@@ -607,6 +608,42 @@
       <div id="usageSummary"></div>
       <a href="#usage?mode=limits">Limits &amp; resets →</a>
     </div>
+    <details id="workstation">
+      <summary>
+        <span class="ws-title"><strong>Workstation</strong><small id="wsScope">This computer</small></span>
+        <span id="wsReadings">Reading performance…</span>
+        <span class="fr-chevron" aria-hidden="true"></span>
+      </summary>
+      <div class="ws-history">
+        <div class="ws-legend">
+          <label><span class="ws-line"></span> Workstation
+            <select id="wsMetric" aria-label="Workstation metric">
+              <option value="cpu">CPU</option><option value="ram">Memory</option><option value="gpu">GPU</option>
+              <option value="vram">VRAM</option><option value="disk">Home disk</option>
+            </select>
+          </label>
+          <span><span class="ws-box"></span> Running threads · All local agents</span>
+          <select id="wsRange" aria-label="Workstation history range">
+            <option value="5">5 min</option><option value="30">30 min</option><option value="120">2h</option>
+            <option value="240">4h</option><option value="480">8h</option><option value="720">12h</option><option value="1440">24h</option>
+          </select>
+          <output id="wsReadout" for="wsPlot"></output>
+        </div>
+        <div class="ws-axes">
+          <span>100%<br>50%<br>0%</span>
+          <div id="wsPlot" tabindex="0" role="slider" aria-label="Compare utilization and running threads" aria-valuemin="0">
+            <svg viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <span id="wsEmpty"></span>
+            <i hidden></i>
+          </div>
+          <span id="wsThreadScale"></span>
+        </div>
+        <div id="wsTicks"></div>
+        <small>Peak utilization and peak running threads per interval. Gaps mean no sample. Activity on the whole computer can affect these readings.</small>
+      </div>
+      <div id="wsDetails"></div>
+      <div class="ws-foot"><span id="wsTime"></span><a id="wsPrivacy" href="#teams">Utilization sharing settings →</a></div>
+    </details>
     <div class="fr-monitor">
       <a id="watchToggle" href="#running?attention=spin" aria-expanded="false" aria-controls="attention">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
@@ -630,8 +667,15 @@
             <button data-mode="requests">Requests</button><button data-mode="pace" class="on">Pace</button>
           </span>
           <select id="runChartHours" title="pace window">
+            <option value="0.25">15 min</option><option value="0.5">30 min</option><option value="1">1h</option>
             <option value="2">2h</option><option value="4">4h</option><option value="8" selected>8h</option><option value="12">12h</option><option value="24">24h</option>
           </select>
+          <label id="wsOverlayLabel">Overlay
+            <select id="wsOverlay" aria-label="Overlay workstation percentage on thread pace charts">
+              <option value="">Off</option><option value="cpu">CPU</option><option value="ram">Memory</option>
+              <option value="gpu">GPU</option><option value="vram">VRAM</option><option value="disk">Home disk</option>
+            </select>
+          </label>
         </div>
         <div>Sort
           <span class="seg" id="runSort">
@@ -701,6 +745,13 @@
         <div><h3 id="wanTitle"></h3><small id="wanInstructions"></small></div>
         <button id="inviteWan" class="ta-primary" aria-haspopup="dialog" aria-controls="hubEnrollment" hidden>Invite via WAN</button>
         <button id="switchWan" class="ta-primary" hidden>Switch to WAN</button>
+      </div>
+      <div id="wsSharing" class="ta-head" hidden>
+        <div><h3 id="wsSharingTitle">Workstation utilization</h3>
+          <small>Share CPU, memory, GPU, video memory and disk percentages once a minute with your teammates and hub admins. WSL readings are labeled. The hub keeps only the latest sample for up to two minutes.</small>
+          <small id="wsSharingState" role="status"></small>
+        </div>
+        <button id="wsToggle">Share utilization</button>
       </div>
       <details id="savedSpokes" hidden>
         <summary>Switch saved workstation</summary>
@@ -1059,6 +1110,7 @@
 <script src="/usage.js"></script>
 <script src="/sharing-guide.js"></script>
 <script src="/sharing.js"></script>
+<script src="/workstation.js"></script>
 <script src="/teams.js"></script>
 <script src="/progress.js"></script>
 <script src="/spin-activity.js"></script>
@@ -1275,6 +1327,7 @@ function connect() {
 
 $('#livePause').addEventListener('click', () => {
   livePaused = !livePaused;
+  window.BurnboardWorkstation?.pause(livePaused);
   $('#livePause').classList.toggle('on', livePaused);
   $('#livePause').textContent = livePaused ? '▶ Resume' : '⏸ Pause';
   if (livePaused) $('#hdrstat').textContent = 'Live activity paused';
@@ -1850,7 +1903,9 @@ function paceChart(series, H, clickable, threadId, hours) {
   hours = +hours || 8;
   const W = 800, PL = 58, PR = 12, PT = 12, PB = 22;
   const iw = W - PL - PR, ih = H - PT - PB;
-  const bucketMinutes = hours <= 2 ? 2 : hours <= 8 ? 5 : hours <= 12 ? 10 : 15;
+  const bucketMinutes = hours < 1 ? .25 : hours === 1 ? 1 : hours <= 2 ? 2 : hours <= 8 ? 5 : hours <= 12 ? 10 : 15;
+  const bucketLabel = bucketMinutes < 1 ? '15s' : bucketMinutes+'m';
+  const rangeLabel = hours < 1 ? hours*60+'m' : hours+'h';
   const bucketMs = bucketMinutes * 60000;
   const end = activityChartNow, start = end - hours * 3600000;
   const count = Math.ceil((end - start) / bucketMs);
@@ -1871,7 +1926,7 @@ function paceChart(series, H, clickable, threadId, hours) {
   const area = `${line} L ${x(count - 1).toFixed(2)} ${(PT + ih).toFixed(2)} L ${x(0).toFixed(2)} ${(PT + ih).toFixed(2)} Z`;
   const bw = Math.max(1, iw / count * 0.72);
   const bars = perHour.map((v, i) => v ? `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(v).toFixed(1)}"
-    width="${bw.toFixed(1)}" height="${(PT + ih - y(v)).toFixed(1)}" fill="var(--purple)" opacity="0.16"><title>${fmt(raw[i])} tokens in ${bucketMinutes}m</title></rect>` : '').join('');
+    width="${bw.toFixed(1)}" height="${(PT + ih - y(v)).toFixed(1)}" fill="var(--purple)" opacity="0.16"><title>${fmt(raw[i])} tokens in ${bucketLabel}</title></rect>` : '').join('');
   let grid = '';
   for (let g = 0; g <= 4; g++) {
     const v = top * g / 4, yy = y(v);
@@ -1890,8 +1945,9 @@ function paceChart(series, H, clickable, threadId, hours) {
     ${grid}${bars}
     <path d="${area}" fill="var(--accent)" opacity="0.12"/>
     <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linejoin="round"/>
+    ${window.BurnboardWorkstation?.overlay(start,end,count,PL,PT,iw,ih,raw) || ''}
     ${ticks}
-    <text x="${PL + iw / 2}" y="${PT + 11}" text-anchor="middle">${fmt(total)} tokens in ${hours}h · smoothed tokens/hour · ${bucketMinutes}m actual buckets${
+    <text x="${PL + iw / 2}" y="${PT + 11}" text-anchor="middle">${fmt(total)} tokens in ${rangeLabel} · smoothed tokens/hour · ${bucketLabel} actual buckets${
       clickable ? ' · click to jump the timeline' : ''}</text>
   </svg>`;
 }
@@ -2271,10 +2327,14 @@ $('#runChartMode').addEventListener('click', (e) => {
   [...$('#runChartMode').children].forEach(x => x.classList.toggle('on', x === b));
   runChartMode = b.dataset.mode;
   $('#runChartHours').hidden = runChartMode !== 'pace';
+  $('#wsOverlayLabel').hidden = runChartMode !== 'pace';
   if (lastSnap) render(lastSnap);
 });
 $('#runChartHours').addEventListener('change', (e) => {
   runChartHours = +e.target.value || 8;
+  if (lastSnap) render(lastSnap);
+});
+$('#wsOverlay').addEventListener('change', () => {
   if (lastSnap) render(lastSnap);
 });
 
@@ -3890,6 +3950,7 @@ function showTab(name, restoreInvestigation = true) {
   if (curTab !== name && (name === 'running' || name === 'usage') && !params.has('attention')) window.scrollTo(0, 0);
   curTab = name;
   for (const t of TABS) $('#tab-' + t).hidden = t !== name;
+  window.BurnboardWorkstation?.refresh();
   for (const a of $('#tabs').children) {
     const selected = a.dataset.tab === name;
     a.classList.toggle('on', selected);

@@ -33,6 +33,9 @@ function argVal(name, def) {
 const argAll = name => args.flatMap((arg, i) => arg === name && args[i + 1] ? [args[i + 1]] : []);
 const PORT = parseInt(argVal('--port', process.env.PORT || '4317'), 10);
 const sharing = require('./lib/sharing').createSharing(PORT, argVal, refreshRollups);
+const workstation = require('./lib/workstation');
+const workstationTimeline = workstation.createTimeline();
+let threadLoad;
 // Spin watch setup check: printed after the startup banner (see
 // lib/spin-setup.js). --spin-check-only prints it and exits, non-zero when
 // something is missing; --no-spin-check skips it.
@@ -367,7 +370,8 @@ function liveSnapshot() {
   const claudeQuota = SOURCE_BY_ID.get('claude');
   const claudeLimits = claudeQuota && claudeQuota.quota ? claudeQuota.quota() : null;
 
-  return { now: Date.now(), threads: rows, rateLimits, rateLimitsAt: rlAt || null, claudeLimits, usage,
+  threadLoad = { at:Date.now(), running:rows.filter(row => row.status === 'running').length };
+  return { now: threadLoad.at, threads: rows, rateLimits, rateLimitsAt: rlAt || null, claudeLimits, usage,
     agents: presentSources().map(s => s.id) };
 }
 
@@ -1838,6 +1842,15 @@ function broadcast() {
   }
 }
 setInterval(broadcast, TICK_MS);
+async function measureWorkstation() {
+  const data = await workstation.snapshot();
+  const running = threadLoad && Math.abs(threadLoad.at-data.at) < 5000 ? threadLoad.running : null;
+  workstationTimeline.record(data, running);
+  return data;
+}
+setInterval(() => {
+  if (sseClients.size) measureWorkstation().catch(() => {});
+},5000).unref();
 
 // ---------------------------------------------------------------------------
 // http
@@ -2069,7 +2082,16 @@ function handleRequest(req, res) {
     return fs.createReadStream(path.join(__dirname,'docs',path.basename(pathn)))
       .on('error', () => res.destroy()).pipe(res);
   }
-  if (['/sharing-guide.js','/sharing.js', '/teams.js', '/teams.css', '/compare.js', '/usage.js', '/usage.css', '/investigate.js', '/investigate.css', '/flight-recorder.js', '/flight-recorder.css', '/progress.js', '/spin-activity.js', '/spin-help.js'].includes(pathn)) {
+  if (pathn === '/api/workstation') {
+    if (req.method !== 'GET' || !investigationRequestAllowed(req) || req.headers['sec-fetch-site'] === 'cross-site')
+      return json(res,403,{error:'Open the local dashboard.'});
+    const after = Number(url.searchParams.get('after')) || 0;
+    measureWorkstation().then(
+      data => json(res,200,{...data,history:workstationTimeline.since(after)}),
+      () => json(res,503,{error:'Workstation readings unavailable.'}));
+    return;
+  }
+  if (['/workstation.js','/workstation.css','/sharing-guide.js','/sharing.js', '/teams.js', '/teams.css', '/compare.js', '/usage.js', '/usage.css', '/investigate.js', '/investigate.css', '/flight-recorder.js', '/flight-recorder.css', '/progress.js', '/spin-activity.js', '/spin-help.js'].includes(pathn)) {
     res.writeHead(200, { 'Content-Type': pathn.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
     return fs.createReadStream(path.join(__dirname, 'lib', 'ui', path.basename(pathn)))
       .on('error', () => res.destroy()).pipe(res);

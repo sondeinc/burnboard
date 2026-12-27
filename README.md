@@ -672,6 +672,45 @@ why. The scope bar names what it let go, so the reset is never silent.
 
 ### Live activity
 
+Expand **Workstation** for CPU, memory, GPU, video memory and home disk
+readings. Select a resource and time range, then hover or use the arrow
+keys to compare its peak with the peak number of running local threads
+in each interval. This count covers all agents, regardless of filters.
+For an individual thread, choose **Pace → Overlay**. The yellow line
+uses a zero-to-100 percent scale and the same clock buckets as token
+consumption. **Requests** spaces events by request number, so it has no
+time overlay. Machine-wide activity can come from other applications.
+
+Burnboard samples about every five seconds while a dashboard is connected.
+It keeps up to 24 hours of local samples in memory. Reloading the page keeps
+the chart, restarting the server clears it, and missing samples leave gaps.
+**Pause** freezes the display. An unavailable reading appears as a dash.
+
+| Platform | What the local panel measures |
+| --- | --- |
+| Linux | CPU activity, load, memory available, swap, home filesystem space, I/O wait, resource pressure and CPU package temperature when exposed. NVIDIA driver and AMD DRM counters supply GPU readings where available. |
+| WSL | Linux environment readings plus the host GPU when the NVIDIA driver is available. Run Burnboard with Windows Node for Windows-wide CPU and RAM. |
+| Windows | CPU, physical memory, home volume and NVIDIA driver readings. Without NVIDIA readings, Burnboard tries Windows GPU engine counters and shows utilization of the busiest engine per adapter. |
+| macOS | CPU, load, home volume, swap and an estimate of memory use from free, inactive and speculative pages. GPU activity appears when the driver exposes device utilization through I/O Registry. Unified memory has no separate VRAM gauge. |
+
+The main GPU and VRAM meters use the highest percentage observed across
+devices for each metric. Driver support determines whether temperature,
+power and dedicated video memory are available. Disk usage measures the
+filesystem containing your home directory. Reserved blocks can reduce the
+space available to your account.
+
+**Teams → Share utilization** is off by default for each hub enrollment.
+When enabled, the workstation sends rounded CPU, memory, GPU, VRAM and disk
+percentages plus a WSL indicator at opt-in and after usage syncs, normally
+once per minute. People who share a reporting team with the workstation
+and hub admins can see the latest readings under **Teams → Workstations**.
+Each workstation controls its own setting. The hub keeps the latest sample
+in memory for up to two minutes. **Stop sharing utilization** withdraws
+the sample and leaves usage sharing on. If disconnected, the last sample
+expires automatically. Thread counts, chart history, hardware identifiers,
+sensor details and agent content stay local. Direct peer pairs keep their
+utilization local.
+
 The local thread list refreshes every two seconds. The quota strip shows remaining capacity
 for the selected providers. **Limits & resets** opens account details in **Usage & cost**.
 The count above the threads includes tokens from the displayed live sessions across their

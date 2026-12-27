@@ -234,6 +234,12 @@ async function exerciseTunnel(t, dedicated) {
   const config = JSON.parse(reader.read('spoke.json'));
   const remote = client(reader,config,connect);
   assert.equal((await remote('/status')).role,'member');
+  const sample = {cpu:42,ram:75,gpu:null,vram:null,disk:51,wsl:true};
+  const reading = async () => (await send('/teams?utilization=1')).stations.find(s=>s.name==='reader').utilization;
+  await remote('/utilization',{sample});
+  assert.equal((await reading()).cpu,42);
+  await remote('/utilization',{sample:null});
+  assert.equal(await reading(),undefined);
   await assert.rejects(remote('/teams',{action:'revoke',name:'hub-admin'}),{status:403});
   await assert.rejects(remote('/api/sharing'),{status:404});
   // Invalid schema deliberately larger than a single frame. A 400 confirms
