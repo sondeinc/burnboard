@@ -122,6 +122,11 @@ test('the live chart and pace overlay align peaks by timestamp and preserve gaps
   assert.ok(svg.includes('75 tokens · Peaks · CPU — · Memory — · GPU —'));
   assert.ok(svg.includes('M50.00 33.00h0.01M250.00 91.00h0.01'), 'gaps break the path');
   assert.ok(!svg.includes('NaN'));
+  const perRequest = ui.requestOverlay([11000,24000,900000],300,100,['a','b','c']).svg;
+  assert.ok(perRequest.includes('a\nPeaks · CPU 45% · Memory 81% · GPU —'), 'later samples are excluded');
+  assert.ok(perRequest.includes('b\nPeaks · CPU 67% · Memory 62% · GPU —'), 'covers the time since the previous request');
+  assert.ok(perRequest.includes('c\nPeaks · CPU — · Memory — · GPU —'), 'a long idle stretch is not charged to the next request');
+  assert.ok(!perRequest.includes('NaN'));
   select('#wsOverlay').checked = ['ram'];
   assert.ok(!draw().svg.includes('ws-cpu'));
   assert.ok(select('#wsPlot svg').innerHTML.includes('ws-cpu'), 'workstation selection is independent');

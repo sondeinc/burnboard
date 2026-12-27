@@ -89,7 +89,8 @@
 .pace-resources { margin-left:auto; gap:5px 12px }
 .pace-resource { color:var(--fg) }
 .pace-rate::before, .pace-resource::before { content:""; width:15px; height:3px; border-radius:2px; background:var(--gauge,var(--accent)) }
-.pace-bars::before { content:""; width:8px; height:10px; background:var(--accent); opacity:.45 }
+.pace-bars::before, .pace-part::before { content:""; width:8px; height:10px; background:var(--gauge,var(--accent)); opacity:var(--strength,.45) }
+.pace-compacted::before { content:""; height:11px; border-left:2px dashed var(--yellow) }
 .pace-grid { display:grid; grid-template-columns:auto minmax(0,1fr) auto; font-size:11px }
 .pace-scale { display:flex; flex-direction:column; justify-content:space-between; line-height:0; text-align:right; padding-right:10px }
 .pace-percent { text-align:left; padding:0 0 0 10px }

@@ -677,14 +677,18 @@ readings. Check one or more resources and choose a time range. Hover or use
 the arrow keys to compare their peaks with the peak number of running local
 threads in each interval. This count covers all agents, regardless of filters.
 
-Under **Active threads**, choose **Pace**, then check any combination of
-**Workstation overlays**. Each chart shows the token total and color key
-above the plot. Read tokens per hour on the left and peak utilization on
-the right. Hover for values in the same interval or click to jump to that
-time in the thread. Uncheck all resources to show token pace alone.
+Under **Active threads**, check any combination of **Workstation overlays**.
+They apply to both the **Requests** and **Pace** charts. Each chart shows the
+token total and color key above the plot. Read tokens on the left (tokens per
+hour in **Pace**, cumulative billed tokens in **Requests**) and peak
+utilization on the right. Hover for values or click to jump to that time in
+the thread. Uncheck all resources to show tokens alone.
 These choices are independent of the expanded Workstation chart.
-**Requests** spaces events by request number, so it has no
-time overlay. Machine-wide activity can come from other applications.
+
+**Pace** shows the peak in each time interval. **Requests** shows the peak since
+the previous request, looking back at least 10 seconds and at most 5 minutes so
+a long idle stretch is not charged to the next request. Requests without a
+sample leave gaps. Machine-wide activity can come from other applications.
 
 Burnboard samples about every five seconds while a dashboard is connected.
 It keeps up to 24 hours of local samples in memory. Reloading the page keeps
@@ -769,7 +773,7 @@ exact split.
 **The x axis counts requests, not clock time.** Each slot is one request, evenly spaced. Agent
 sessions are bursty — six idle hours then forty requests in five minutes — and on a time axis the
 idle stretch eats the plot while the burst is crushed into a few pixels at the right edge. On a
-usage axis the forty requests get forty bars. The end labels still give real start and end times,
+usage axis the forty requests get forty bars. The labels below give each position's real time,
 and clicking still lands on a real moment: each slot carries its own timestamp, so a click picks
 the slot rather than interpolating across a gap the chart no longer draws.
 
