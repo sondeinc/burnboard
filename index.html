@@ -691,7 +691,13 @@
         <button id="shareSpoke" class="ta-primary" hidden>Join a team</button>
         <button id="shareHub" hidden>Host a hub</button>
         <button id="sharePilot" hidden>Pair computers</button>
+        <button id="returnLan" hidden>Switch back to LAN</button>
         <button id="shareOff" hidden>Turn off sharing</button>
+      </div>
+      <div id="wanAccess" class="ta-head" hidden>
+        <div><h3 id="wanTitle"></h3><small id="wanInstructions"></small></div>
+        <button id="inviteWan" class="ta-primary" aria-haspopup="dialog" aria-controls="hubEnrollment" hidden>Invite via WAN</button>
+        <button id="switchWan" class="ta-primary" hidden>Switch to WAN</button>
       </div>
       <p id="membershipMessage" role="alert"></p>
     </section>
@@ -721,7 +727,7 @@
             <dt>Requires</dt><dd>One online hub with a stable private IP address. No Cloudflare account needed.</dd></dl>
           <div class="share-actions">
             <button data-plan="lanSteps" aria-controls="lanSteps" aria-expanded="false">Set up a LAN hub</button>
-            <button data-plan="joinSteps" aria-controls="joinSteps" aria-expanded="false">Join a team</button>
+            <button id="lanJoin" data-plan="joinSteps" aria-controls="joinSteps" aria-expanded="false">Join a team</button>
           </div>
         </article>
         <article class="ta-panel share-card" id="wanOption">
@@ -734,7 +740,8 @@
             <dt>Requires</dt><dd>An online hub and a Cloudflare domain. Teammates only need Burnboard.</dd></dl>
           <div class="share-actions">
             <button data-plan="hostSteps" aria-controls="hostSteps" aria-expanded="false">Set up a WAN hub</button>
-            <button data-plan="joinSteps" aria-controls="joinSteps" aria-expanded="false">Join a team</button>
+            <button id="wanJoin" data-plan="joinSteps" aria-controls="joinSteps" aria-expanded="false">Join a team</button>
+            <button id="wanAction" class="ta-primary" hidden></button>
           </div>
         </article>
       </div>
@@ -861,6 +868,7 @@
           <button data-cf="pause">Pause tunnel</button>
           <button data-cf="resume">Resume tunnel</button>
           <button class="ta-primary" data-cf="test">Test connection</button>
+          <button class="ta-primary" id="cfInvite" hidden>Invite via WAN</button>
         </div>
       </div>
       <p id="cfNotice" role="status"></p>
@@ -890,6 +898,7 @@
     <dialog id="hubEnrollment" aria-labelledby="hubTitle">
       <h2 id="hubTitle">Invite workstation <button data-tip="role"></button></h2>
       <form id="hubForm">
+        <p id="inviteDestination" hidden></p>
         <p class="ta-note">Use a short alias visible to teammates. A replacement for a revoked device inherits its history and team memberships.</p>
         <label>Workstation<input name="station" type="text" placeholder="e.g. studio-linux" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" autocomplete="off"></label>
         <label>Access<select name="access">

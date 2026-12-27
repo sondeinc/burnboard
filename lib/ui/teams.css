@@ -229,6 +229,8 @@ body:has(#tab-teams:not([hidden])) #srcSeg { display:none }
 #membership { padding:16px 18px; margin:16px 0 }
 #membership .ta-head, #membershipMessage:empty { margin:0 }
 #membership .ta-head div { flex:1 1 320px }
+#membership #wanAccess { margin-top:14px; padding-top:14px; border-top:var(--line); overflow-wrap:anywhere }
+#membership #wanInstructions { margin-top:5px; line-height:1.5 }
 #membershipDetail { margin-top:5px; line-height:1.5 }
 #membershipMessage { color:var(--yellow); margin:10px 0 0 }
 #tab-teams #joinSpoke { margin:16px 0 }

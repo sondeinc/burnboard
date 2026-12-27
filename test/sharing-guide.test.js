@@ -13,6 +13,7 @@ function render(info) {
   function select(id) {
     if (id === '#joinSpoke [data-map]') return maps[3];
     if (!nodes.has(id)) nodes.set(id, {
+      dataset:{},
       replaceChildren() { this.innerHTML = ''; },
       setAttribute(key,value) { this[key] = value; },
       removeAttribute(key) { delete this[key]; },
@@ -108,6 +109,26 @@ test('local hub admins open the wizard on the WAN card while LAN stays current',
   const remote = render({enabled:true,hub:true,role:'admin',operator:false});
   assert.equal(remote.select('[data-plan="hostSteps"]').textContent,'WAN setup instructions');
   assert.ok(remote.select('#hostIntro').textContent.includes('hub computer'));
+});
+
+test('WAN actions distinguish the local hub, existing LAN stations and connected stations', () => {
+  const data = {enabled:true,hub:true,local:'desk',role:'admin',localRoute:'host',
+    stations:[],wanHostname:'board.example.com',hubEndpoint:'192.168.1.2:44319'};
+  const {guide,select} = render({...data,operator:true});
+  guide.network(data);
+  assert.equal(select('#wanJoin').hidden,true);
+  assert.equal(select('#wanAction').textContent,'Invite via WAN');
+  assert.equal(select('#switchWan').hidden,true);
+  assert.equal(select('#inviteWan').hidden,false);
+  assert.ok(select('#wanTitle').textContent.includes(data.wanHostname));
+  guide.network({...data,localRoute:'lan',role:'member'});
+  assert.equal(select('#wanAction').textContent,'Switch to WAN');
+  assert.equal(select('#switchWan').hidden,false);
+  assert.equal(select('#inviteWan').hidden,true);
+  guide.network({...data,localRoute:'tunnel',viaTunnel:true});
+  assert.equal(select('#wanAccess').hidden,true);
+  guide.network({...data,wanHostname:undefined});
+  assert.equal(select('#wanAction').hidden,true);
 });
 
 test('the wizard pairs each setup method with its own token help and manual route steps', async () => {

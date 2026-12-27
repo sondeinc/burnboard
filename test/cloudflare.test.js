@@ -171,6 +171,8 @@ async function exerciseTunnel(t, dedicated) {
   const send = client(adminState,JSON.parse(adminState.read('spoke.json')));
   const invite = async () => (await send('/teams',{action:'invite',name:'reader',role:'member'})).invitation;
   assert.ok((await invite()).startsWith('bb1.'));
+  assert.equal((await send('/status')).wanHostname,undefined);
+  await join(file('lan'),data.devices.invite('operator','lan','member'));
   assert.equal((await act('test')).checked.ok,true);
   lookups = 0;
   failures.push('ENOTFOUND','EAI_AGAIN','ENOTFOUND','ENOTFOUND');
@@ -185,6 +187,38 @@ async function exerciseTunnel(t, dedicated) {
   failures.push('EAI_AGAIN');
   assert.equal((await act('test')).verified,true);
   assert.equal(lookups,7);
+  const hostname = 'board.example.com';
+  assert.equal((await send('/teams')).wanHostname,hostname);
+  await assert.rejects(send('/teams',{action:'invite',name:'wrong',role:'member',wanHostname:'old.example.com'}),{status:409});
+  assert(!data.devices.pending().some(i => i.name === 'wrong'));
+  if (dedicated) await assert.rejects(dashboardAdmin.switchRoute('wan',hostname),{status:403});
+  const {start} = require('../lib/hub/spoke');
+  const credentials = directory(file('lan'));
+  const original = credentials.read('spoke.json');
+  const cert = credentials.read('cert.pem');
+  let station = start(file('lan'),undefined,connect);
+  try {
+    await assert.rejects(station.switchRoute('wan','other.example.com'),{status:409});
+    failures.push('EACCES');
+    await assert.rejects(station.switchRoute('wan',hostname),{status:502});
+    assert.equal(credentials.read('spoke.json'),original);
+    assert.equal((await station.status()).viaTunnel,false);
+    await station.switchRoute('wan',hostname);
+    assert.equal((await station.dashboard()).localRoute,'tunnel');
+    station.close();
+    station = start(file('lan'),undefined,connect);
+    assert.equal((await station.status()).viaTunnel,true);
+    assert.equal(station.health().endpoint,hostname);
+    assert.equal(station.health().lanEndpoint,'127.0.0.1:' + port);
+    await act('pause');
+    assert.equal((await send('/teams')).wanHostname,undefined);
+    await station.switchRoute('lan');
+    assert.equal(credentials.read('spoke.json'),original);
+    assert.equal(credentials.read('cert.pem'),cert);
+    assert.equal((await station.status()).viaTunnel,false);
+    await assert.rejects(station.switchRoute('wan',hostname),{status:409});
+    await act('resume');
+  } finally { station.close(); }
   const overWan = client(adminState,{...JSON.parse(adminState.read('spoke.json')),tunnel:'board.example.com'},connect);
   await assert.rejects(overWan('/operator',{action:'status'}),{status:404});
   const ticket = await invite();
@@ -235,7 +269,7 @@ async function exerciseTunnel(t, dedicated) {
   hub = serve(dir,dependencies);
   await once(hub,'listening');
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(launches,2);
+  assert.equal(launches,3);
   assert.equal((await act('test')).checked.ok,true);
   assert.equal((await act('pause')).running,false);
   assert.equal((await act('resume')).running,true);

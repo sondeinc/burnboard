@@ -146,9 +146,28 @@ Both methods store the connector token in the private hub directory as
 Burnboard runs the connector itself. Avoid installing a second service
 for the same tunnel.
 
-## 2. Invite and join
+## 2. Connect a workstation
 
-On the hub, select **Teams → Invite workstation**, enter a short alias and
+The hub stays connected locally. Once the tunnel is verified, **Teams**
+shows **WAN ready** and its hostname. Each workstation chooses its own route.
+You can use LAN and WAN at the same time.
+
+### Already connected over LAN
+
+On the workstation you want to move, while it can still reach the LAN hub,
+open **Teams → Switch to WAN**. Confirm the hostname. Burnboard checks the
+same hub and workstation identity over the tunnel before saving the route.
+Your enrollment, team assignments and history stay in place. No invitation
+or Cloudflare credentials are needed.
+
+The network map shows that workstation under **Cloudflare Tunnel** on the
+next refresh. To return to your original connection, rejoin the private
+network and choose **Teams → Switch back to LAN**. This works even when the
+tunnel is offline. If either check fails, Burnboard keeps the previous route.
+
+### New workstation
+
+On the hub, select **Teams → Invite via WAN**, enter a short alias and
 choose a role. Start with **Member** for read-only reports. Check that the code
 says **Internet** and shows the intended hostname. Send it privately to the
 owner. Each code works once and expires after 15 minutes. Codes made before
