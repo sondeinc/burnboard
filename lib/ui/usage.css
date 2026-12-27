@@ -10,7 +10,7 @@
 #usageExplore { margin-left:auto; }
 #usageStatus, .u-note { font-size:12px; color:var(--dim); }
 .u-note { margin:16px 0; }
-.u-hero { display:grid; grid-template-columns:minmax(275px,1fr) minmax(0,2.2fr); gap:4%; color:var(--dim); padding:14px 0 6px; }
+.u-hero { display:grid; grid-template-columns:clamp(275px,27.5%,330px) minmax(0,1fr); gap:3%; color:var(--dim); padding:14px 0 6px; }
 .u-main { display:block; color:var(--fg); font-size:clamp(32px,3.5vw,46px); line-height:1.25; letter-spacing:-1px; }
 .u-provider { margin:22px 0 0; font-size:13px; }
 .u-provider>div, .u-model, .usage-tip>div { display:flex; gap:8px; align-items:center; color:var(--fg); }
@@ -172,14 +172,18 @@
 .plot-options input { accent-color:var(--accent); margin:0; }
 .plot-options label:has(:checked) { color:var(--fg); }
 .model-key { margin:12px 0; padding-top:10px; border-top:1px solid var(--border); overflow-wrap:anywhere; }
-.model-key small { display:block; margin-bottom:8px; }
+.model-key summary { cursor:pointer; color:var(--accent); font-size:12px; }
+.model-key small { display:block; margin:8px 0; }
 .model-key .u-key { margin:0 0 6px; gap:4px 14px; }
 .model-key strong { min-width:88px; color:var(--fg); font-weight:500; }
 .model-key span { min-width:0; }
 @media(max-width:540px) { .model-key strong { width:100%; } }
-.plot-name { display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:var(--fg); padding-top:16px; overflow-wrap:anywhere; }
+.plot-name { display:inline-flex; vertical-align:middle; margin-right:12px; align-items:center; gap:7px; font-size:13px; font-weight:600; color:var(--fg); padding-top:16px; overflow-wrap:anywhere; }
+.model-key .plot-name { padding-top:0; }
 .plot-name i, .model-value i { width:9px; height:9px; flex:none; border-radius:50%; }
 .model-value i { border-radius:2px; }
+.usage-tip:has(.model-value) { width:345px; }
+.usage-tip .model-share { flex:0 0 6ch; text-align:right; white-space:nowrap; }
 .usage-tip .model-value { padding-left:10px; color:var(--dim); }
 .usage-tip>.model-value:last-of-type { border:0; padding-top:0; }
-.plot-name + .usage-plot { height:155px; }
+.plot-name ~ .usage-plot, .model-key:has(.plot-name) + .usage-plot { height:155px; }
