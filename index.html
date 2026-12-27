@@ -689,7 +689,9 @@
       <div class="ta-head">
         <div><h3 id="membershipTitle">Checking sharing…</h3><small id="membershipDetail"></small></div>
         <button id="shareSpoke" class="ta-primary" hidden>Join a team</button>
-        <button id="joinWan" aria-controls="joinSpoke" aria-expanded="false" hidden>Join WAN with code</button>
+        <span class="wan-join" role="group" aria-labelledby="joinWan">
+          <button id="joinWan" aria-controls="joinSpoke" aria-expanded="false" hidden>Join WAN with code</button>
+        </span>
         <button id="shareHub" hidden>Host a hub</button>
         <button id="sharePilot" hidden>Pair computers</button>
         <button id="returnLan" hidden>Switch back to LAN</button>
@@ -706,6 +708,11 @@
       </details>
       <p id="membershipMessage" role="alert"></p>
     </section>
+    <aside id="wanJoinHint" class="share-tip" role="tooltip" hidden>
+      You’re already connected<span id="wanJoinTeams"></span> over WAN.
+      Choose <b>Turn off sharing</b> to disconnect and keep your enrollment.
+      <span id="wanJoinLan" hidden>Or choose <b>Switch back to LAN</b> to keep sharing on the same hub.</span>
+    </aside>
     <form class="ta-panel cf-form" id="joinSpoke" hidden>
       <h3><b id="joinTitle">Join a team</b> <button data-tip="join"></button></h3>
       <p id="joinCurrent" hidden></p>
@@ -749,7 +756,9 @@
             <dt>Requires</dt><dd>An online hub and a Cloudflare domain. Teammates only need Burnboard.</dd></dl>
           <div class="share-actions">
             <button data-plan="hostSteps" aria-controls="hostSteps" aria-expanded="false">Set up a WAN hub</button>
-            <button id="wanJoin" aria-controls="joinSpoke" aria-expanded="false" hidden>Join WAN with code</button>
+            <span class="wan-join" role="group" aria-labelledby="wanJoin">
+              <button id="wanJoin" aria-controls="joinSpoke" aria-expanded="false" hidden>Join WAN with code</button>
+            </span>
             <button id="wanAction" class="ta-primary" hidden></button>
           </div>
         </article>

@@ -124,7 +124,10 @@ sharingTest('unreadable or missing saved setup stays local even with a legacy st
 test('home shows local sync health independently of hub report availability', async () => {
   const nodes = new Map();
   function select(id) {
-    if (!nodes.has(id)) nodes.set(id,{ dataset:{} });
+    if (!nodes.has(id)) nodes.set(id,{ id:id.slice(1), dataset:{}, parentElement:{
+      setAttribute(key,value) { this[key] = value; },
+      removeAttribute(key) { delete this[key]; },
+    } });
     return nodes.get(id);
   }
   const window = {};
@@ -149,11 +152,25 @@ test('home shows local sync health independently of hub report availability', as
   info.operator = false;
   info.viaTunnel = true;
   await refresh();
-  assert.equal(select('#joinWan').hidden,false);
+  for (const button of [select('#joinWan'),select('#wanJoin')]) {
+    assert.equal(button.hidden,false);
+    assert.equal(button.disabled,true);
+    assert.equal(button.parentElement.tabIndex,0);
+    assert.equal(button.parentElement['aria-describedby'],'wanJoinHint');
+    button.onclick();
+  }
+  assert.equal(select('#wanJoinLan').hidden,true);
+  info.lanEndpoint = '127.0.0.1:44319';
+  await refresh();
+  assert.equal(select('#wanJoinLan').hidden,false);
+  delete info.lanEndpoint;
   info.viaTunnel = false;
   assert.equal(select('#shareOff').hidden,false);
   info.lastSync = Date.now();
   await refresh();
+  assert.equal(select('#joinWan').disabled,false);
+  assert.equal(select('#wanJoin').disabled,false);
+  assert.equal(select('#joinWan').parentElement['aria-describedby'],undefined);
   assert.equal(text(),'Team spoke · Sharing usage');
   info.assignments = 0;
   await refresh();

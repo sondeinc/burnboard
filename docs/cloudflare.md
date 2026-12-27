@@ -185,7 +185,13 @@ administrator. Keep Cloudflare credentials private to the hub.
 Select **Join WAN and share usage**.
 Burnboard remembers the enrollment. After turning sharing off, choose **Reconnect to hub**.
 
-If this computer already shares usage, a new invitation creates a separate
+While connected over WAN, **Join WAN with code** is disabled. Hover over it
+or focus it with the keyboard to check your teams. Choose **Turn off sharing**
+to disconnect while keeping your enrollment. If available, **Switch back to
+LAN** keeps you on the same hub using the private network. Either action
+enables **Join WAN with code** again.
+
+If this computer already has an enrollment, a new invitation creates a separate
 workstation identity. Confirm only if you want to share your available history
 under the new alias. Only one identity syncs at a time. Choose **Teams →
 Switch saved workstation** to return to the previous one. To see another

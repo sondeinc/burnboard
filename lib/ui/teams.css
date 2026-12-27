@@ -163,6 +163,11 @@ body:has(#tab-teams:not([hidden])) #srcSeg { display:none }
 #sharingGuide dl { display:grid; grid-template-columns:78px auto; gap:12px; margin:18px 0 22px; line-height:1.45 }
 #sharingGuide dd { margin:0 }
 .share-actions { display:flex; gap:10px; flex-wrap:wrap }
+.wan-join:has(> button[hidden]) { display:none }
+.wan-join[tabindex] { cursor:not-allowed; border-radius:7px }
+.wan-join:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+.wan-join > button:disabled { pointer-events:none }
+#wanJoinHint { z-index:30; overflow-wrap:anywhere }
 .share-card > :last-child { margin-top:auto }
 .share-steps { margin-top:16px; line-height:1.65 }
 #sharingGuide .share-steps h4 { margin:0 }

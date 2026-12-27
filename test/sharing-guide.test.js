@@ -131,6 +131,22 @@ test('WAN actions distinguish the local hub, existing LAN stations and connected
   assert.equal(select('#wanAction').hidden,true);
 });
 
+test('WAN join hint names only this workstation’s teams and clears outdated names', () => {
+  const data = {enabled:true,hub:true,viaTunnel:true,localRoute:'tunnel',local:'desk',role:'admin',
+    stations:[],teams:[{name:'East',stations:['desk']},{name:'Other',stations:['laptop']},{name:'West',stations:['desk']}]};
+  const {guide,select} = render(data);
+  const names = select('#wanJoinTeams');
+  guide.network(data);
+  assert.equal(names.textContent,' to East and West');
+  guide.network({...data,local:'laptop'});
+  assert.equal(names.textContent,' to Other');
+  guide.network({...data,teams:[]});
+  assert.equal(names.textContent,'');
+  guide.network(data);
+  guide.network(null);
+  assert.equal(names.textContent,'');
+});
+
 test('invitation aliases normalize typed names and explain invalid input without truncating it', () => {
   const {select} = render({enabled:true,hub:true,operator:true});
   const window = {};
