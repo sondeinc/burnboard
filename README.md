@@ -673,12 +673,17 @@ why. The scope bar names what it let go, so the reset is never silent.
 ### Live activity
 
 Expand **Workstation** for CPU, memory, GPU, video memory and home disk
-readings. Select a resource and time range, then hover or use the arrow
-keys to compare its peak with the peak number of running local threads
-in each interval. This count covers all agents, regardless of filters.
-For an individual thread, choose **Pace → Overlay**. The yellow line
-uses a zero-to-100 percent scale and the same clock buckets as token
-consumption. **Requests** spaces events by request number, so it has no
+readings. Check one or more resources and choose a time range. Hover or use
+the arrow keys to compare their peaks with the peak number of running local
+threads in each interval. This count covers all agents, regardless of filters.
+
+Under **Active threads**, choose **Pace**, then check any combination of
+**Workstation overlays**. Each chart shows the token total and color key
+above the plot. Read tokens per hour on the left and peak utilization on
+the right. Hover for values in the same interval or click to jump to that
+time in the thread. Uncheck all resources to show token pace alone.
+These choices are independent of the expanded Workstation chart.
+**Requests** spaces events by request number, so it has no
 time overlay. Machine-wide activity can come from other applications.
 
 Burnboard samples about every five seconds while a dashboard is connected.

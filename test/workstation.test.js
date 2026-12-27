@@ -89,33 +89,40 @@ test('local chart keeps at most a day in memory, skips duplicate reads and omits
 test('the live chart and pace overlay align peaks by timestamp and preserve gaps', async () => {
   const nodes = new Map();
   function select(id) {
-    if (!nodes.has(id)) nodes.set(id,{style:{},setAttribute(k,v){this[k]=v;},replaceChildren(){}});
+    if (!nodes.has(id)) nodes.set(id,{style:{},checked:[],querySelectorAll(selector){
+      assert.equal(selector,'input:checked');
+      return this.checked.map(value=>({value}));
+    },setAttribute(k,v){this[k]=v;},replaceChildren(){}});
     return nodes.get(id);
   }
   const script = require('node:fs').readFileSync(require.resolve('../lib/ui/workstation'),'utf8');
   const document = {querySelector:select,getElementById:id=>select('#'+id),addEventListener(){}};
   const window = {};
-  const history = [{at:10000,cpu:45,running:2},{at:12000,cpu:67,running:1},{at:24000,cpu:9,running:0}];
+  const history = [{at:10000,cpu:45,ram:81,running:2},{at:12000,cpu:67,ram:62,running:1},{at:24000,cpu:9,ram:0,running:0}];
   const data = {at:24000,cores:8,cpu:9,ram:null,disk:null,gpus:[],pressure:{},history};
   const fetch = async () => ({ok:true,json:async()=>data});
   new Function('window','document','$','setInterval','fetch',script)(window,document,select,()=>{},fetch);
   const ui = window.BurnboardWorkstation;
   select('#workstation').open = true;
   select('#wsRange').value = '5';
-  select('#wsMetric').value = 'cpu';
+  select('#wsMetric').checked = ['cpu','ram'];
   await ui.refresh();
-  assert.ok(select('#wsReadout').textContent.includes('CPU 9% · 0 running'));
+  assert.ok(select('#wsReadout').textContent.includes('CPU 9% · Memory 0% · 0 running'));
   assert.equal(select('#wsPlot')['aria-valuenow'],59);
   select('#wsPlot').onkeydown({key:'Home',preventDefault(){}});
   assert.equal(select('#wsPlot')['aria-valuenow'],0);
-  const draw = () => ui.overlay(10000,25000,3,0,0,300,100,[50,75,100]);
-  assert.equal(draw(),'');
-  select('#wsOverlay').value = 'cpu';
-  const svg = draw();
-  assert.ok(svg.includes('50 tokens · Workstation CPU peak 67%'));
-  assert.ok(svg.includes('100 tokens · Workstation CPU peak 9%'));
-  assert.ok(!svg.includes('75 tokens'));
+  const draw = () => ui.overlay(10000,25000,300,100,[50,75,100]);
+  assert.deepEqual(draw(),{key:'',svg:''});
+  select('#wsOverlay').checked = ['cpu','ram','gpu'];
+  const {key,svg} = draw();
+  assert.ok(key.includes('CPU') && key.includes('Memory') && key.includes('GPU unavailable'));
+  assert.ok(!key.includes('VRAM') && !svg.includes('<text'));
+  assert.ok(svg.includes('50 tokens · Peaks · CPU 67% · Memory 81% · GPU —'));
+  assert.ok(svg.includes('100 tokens · Peaks · CPU 9% · Memory 0% · GPU —'));
+  assert.ok(svg.includes('75 tokens · Peaks · CPU — · Memory — · GPU —'));
+  assert.ok(svg.includes('M50.00 33.00h0.01M250.00 91.00h0.01'), 'gaps break the path');
   assert.ok(!svg.includes('NaN'));
-  select('#wsOverlay').value = 'gpu';
-  assert.ok(draw().includes('GPU unavailable'));
+  select('#wsOverlay').checked = ['ram'];
+  assert.ok(!draw().svg.includes('ws-cpu'));
+  assert.ok(select('#wsPlot svg').innerHTML.includes('ws-cpu'), 'workstation selection is independent');
 });

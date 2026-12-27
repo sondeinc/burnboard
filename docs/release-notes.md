@@ -3,8 +3,9 @@
 ## Unreleased · Workstation performance
 
 Expand **Workstation** in **Live activity** to compare CPU, memory, GPU,
-VRAM or disk utilization with local thread load. **Pace → Overlay** draws
-the selected resource alongside token consumption. **Teams → Share utilization**
+VRAM or disk utilization with local thread load. In **Pace**, choose
+multiple **Workstation overlays** to compare resources alongside token
+consumption. The color key and token total sit above each plot. **Teams → Share utilization**
 optionally shares a short-lived summary with authorized teammates and hub
 admins. [Platform coverage and privacy](../README.md#live-activity)
 
