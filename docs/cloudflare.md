@@ -86,17 +86,24 @@ Use a dedicated subdomain such as **burnboard** under **example.com**.
 1. Open [Cloudflare API tokens](https://dash.cloudflare.com/?to=/:account/settings/profile/api-tokens).
    Choose **Create token**, name it **Burnboard setup** and select
    **Start from scratch** under **Policies**.
-2. Choose **Start with an Account policy** and **Entire Account**.
-   Search for `cloudflared`. In **Cloudflare One /
-   Zero Trust**, choose **Cloudflare One Connector: cloudflared → Edit**.
-   Leave **Argo Tunnel (Legacy)** unchecked.
-3. Choose **+ Add policy → Specified Domains**. Select only your domain
-   (for example, **example.com**). Under **DNS & Zones**, select **DNS → Edit**
-   and **Zone → Read**. DNS Edit allows changes to every record in that domain.
-4. Set a short expiration and choose **Continue to summary**. Check for **cloudflared
-   Write**, **DNS Write** and **Zone Read**. DNS Read alone cannot create
-   a record. See Cloudflare’s [permission reference](https://developers.cloudflare.com/fundamentals/api/reference/permissions/).
-5. Choose **Create token**. Copy the token while it is visible. Cloudflare
+2. Choose **Start with an Account policy**. Under **Edit Account policy**,
+   keep **Include** and change **All accounts** to the account that owns
+   your domain.
+3. Search for `cloudflared`. Under **Cloudflare One / Zero Trust**, check
+   **Edit** on **Cloudflare One Connector: cloudflared**. Leave
+   **Cloudflare One Connector Monitoring: cloudflared** unchecked.
+4. Below the account permissions, choose **+ Add new policy → Add new Zone policy**.
+   Keep **Include** and select only the parent domain, for example
+   **example.com** for **burnboard.example.com**.
+5. In the Zone policy, search for **DNS** and check **Edit** on the **DNS**
+   row. Then search for **Zone** and check **Read** on the **Zone** row.
+   DNS Edit allows changes to every record in the selected zone.
+6. Set a short **Token expiration** and choose **Continue to summary**.
+   Check that only the intended account and zone are included. The summary
+   may show **Write** for **Edit**. Look for **Cloudflare One Connector:
+   cloudflared Write** on the account and **DNS Write** and **Zone Read** on
+   the zone. See Cloudflare’s [permission reference](https://developers.cloudflare.com/fundamentals/api/reference/permissions/).
+7. Choose **Create token**. Copy the token while it is visible. Cloudflare
    shows it once. Paste it in **Cloudflare API token** on the hub and select
    **Create tunnel and DNS**.
 

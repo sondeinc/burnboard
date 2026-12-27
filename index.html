@@ -818,12 +818,14 @@
           <a id="cfDocs" href="https://dash.cloudflare.com/?to=/:account/settings/profile/api-tokens" target="_blank" rel="noreferrer">Open Cloudflare API tokens ↗</a>
           <ol>
             <li>Select <b>Create token</b>, name it <b>Burnboard setup</b> and choose <b>Start from scratch</b> under Policies.</li>
-            <li>Start with an <b>Account policy</b> for <b>Entire Account</b>. Search for <code>cloudflared</code> and choose <b>Cloudflare One Connector: cloudflared → Edit</b>.</li>
-            <li><b>+ Add policy → Specified Domains</b> — Select only <b id="cfZoneName">your domain</b>. Under DNS &amp; Zones, choose <b>DNS → Edit</b> and <b>Zone → Read</b>.</li>
-            <li>Set a short expiration. Select <b>Continue to summary → Create token</b>. Copy the token now and paste it below. Cloudflare shows it once.</li>
+            <li>Choose <b>Start with an Account policy</b>. Keep <b>Include</b> and change <b>All accounts</b> to the account that owns your domain.</li>
+            <li>Search for <code>cloudflared</code>. Under <b>Cloudflare One / Zero Trust</b>, check <b>Edit</b> on <b>Cloudflare One Connector: cloudflared</b>. Leave <b>Connector Monitoring</b> unchecked.</li>
+            <li>Select <b>+ Add new policy → Add new Zone policy</b>. Keep <b>Include</b> and select only <b id="cfZoneName">your domain</b>.</li>
+            <li>In the Zone policy, search for each permission separately. Set <b>DNS → Edit</b> and <b>Zone → Read</b>.</li>
+            <li>Set a short <b>Token expiration</b>. Select <b>Continue to summary</b>, review both policies and choose <b>Create token</b>. Copy it now and paste it below. Cloudflare shows it once.</li>
           </ol>
           <details><summary>Check permissions on the review screen</summary>
-            <p>Check for <b>cloudflared Write</b>, <b>DNS Write</b> and <b>Zone Read</b>. DNS Read alone cannot create the record.</p>
+            <p>Check for one account with <b>Cloudflare One Connector: cloudflared Write</b> and one zone with <b>DNS Write</b> and <b>Zone Read</b>. The summary may show <b>Write</b> for <b>Edit</b>.</p>
           </details>
         </section>
         <section id="cfTunnelToken" class="cf-instructions" aria-label="Where to find your tunnel token" hidden>
