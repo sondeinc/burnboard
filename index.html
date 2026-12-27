@@ -899,14 +899,15 @@
       <h2 id="hubTitle">Invite workstation <button data-tip="role"></button></h2>
       <form id="hubForm">
         <p id="inviteDestination" hidden></p>
-        <p class="ta-note">Use a short alias visible to teammates. A replacement for a revoked device inherits its history and team memberships.</p>
-        <label>Workstation<input name="station" type="text" placeholder="e.g. studio-linux" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" autocomplete="off"></label>
+        <label>Workstation alias<input name="station" type="text" placeholder="e.g. alex-laptop" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" autocomplete="off" aria-describedby="aliasHelp aliasReuse"></label>
+        <p class="ta-note" id="aliasHelp">Choose a name your teammates will recognize. It doesn’t need to match the computer’s hostname. Burnboard automatically assigns this alias when the workstation joins.</p>
+        <p class="ta-note" id="aliasReuse">If you reuse a revoked workstation’s alias, the replacement inherits its history and team memberships.</p>
         <label>Access<select name="access">
           <option value="member">Member · View assigned teams</option>
           <option value="manager">Manager · Also manage their budgets</option>
           <option value="admin">Admin · All usage, teams and devices</option>
         </select></label>
-        <p class="ta-note">The invitation expires in 15 minutes. A new invitation for this name cancels the previous one.</p>
+        <p class="ta-note">The invitation expires in 15 minutes. A new invitation for this alias cancels the previous one.</p>
         <p id="hubError" role="alert"></p>
         <div class="ta-actions"><button type="button" id="hubCancel">Cancel</button><button class="ta-primary">Create invitation</button></div>
       </form>
