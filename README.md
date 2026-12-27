@@ -83,41 +83,57 @@ a Codex or Claude Code agent to analyze the evidence behind a token-usage findin
 not launch an agent or spend tokens on your behalf; the dashboard and its measured findings still
 work.
 
-### Run automatically at Windows login (WSL)
+### Run automatically at login
 
-From the Burnboard directory in WSL, use Node 24+, systemd with a running
-user manager, Windows interop, Windows PowerShell and Windows Script Host
-(JScript). Stop any dashboard already using the same port, including any
-older service that starts it automatically. Install as your usual WSL user.
+Use Node 24+ and install from the account and environment where your agents
+write their transcripts. Stop any existing dashboard or older startup service
+using the same port first. Run these commands as your normal user.
 
 ```bash
-node server.js service install
+burnboard service install
 ```
 
-This starts the dashboard immediately and at Windows sign-in. You can close
-every terminal and browser window. A per-user Windows scheduled task runs
-WSL hidden and waits for the client. The WSL user service restarts the
-client after 10 seconds if it exits. Windows retries a failed task after
-one minute. Sign-out, sleep and shutdown interrupt collection.
+This starts the dashboard immediately and again at login. You can close
+all terminals and browser windows. If the client exits, the service manager
+or hidden launcher restarts it after about 10 seconds. Sleep, shutdown and
+sign-out can interrupt collection.
+
+| Run the command in | Startup mechanism |
+| --- | --- |
+| Windows PowerShell or Command Prompt | Windows Task Scheduler launches native Windows Node under a hidden Windows Script Host process. |
+| WSL | A Windows login task keeps WSL open invisibly while the systemd user manager supervises Node. Requires Windows interop and systemd. |
+| macOS | A LaunchAgent in `~/Library/LaunchAgents` runs in your graphical login session. |
+| Linux | A systemd user service starts with your user manager. |
+
+Both Windows options require Windows PowerShell, Task Scheduler and Windows
+Script Host (JScript). Windows and WSL have separate home folders, transcript
+roots and sharing settings. Choose the one where you run your agents.
+On macOS, make sure background processes can read the installation and
+transcript folders. A terminal's permission to read protected folders may
+not carry over to a LaunchAgent.
 
 Open [Teams](http://localhost:4317) once to join your hub if needed.
 The installer preserves your saved sharing choice, including sharing off.
 Check **Sharing usage** to confirm a successful exchange. Service status
-alone only checks the local processes.
+only checks the local processes.
 
 ```bash
-node server.js service status
-node server.js service uninstall
+burnboard service status
 ```
 
-Use `--port 4317` with any command to select a specific dashboard port.
-With the npm CLI on your PATH, replace `node server.js` with `burnboard`.
+To remove automatic startup and stop the managed client while keeping
+enrollment and history, run the following in the same environment.
+
+```bash
+burnboard service uninstall
+```
+
+From a checkout, replace `burnboard` with `node server.js`. Use
+`--port 4317` with any command to select a specific dashboard port.
 The service uses the default transcript folders and dashboard options.
 If you use custom roots, keep your existing setup to avoid changing what
-gets uploaded. Uninstall stops the managed client and retains enrollment
-and history. Uninstall and reinstall when moving Burnboard or replacing
-the Node executable. For startup failures, check Task Scheduler and the
-WSL user journal for `burnboard-wsl-4317.service` (adjust the port as needed).
+gets uploaded. Uninstall and reinstall when moving Burnboard or replacing
+the Node executable.
 
 ### Change sharing without restarting
 
