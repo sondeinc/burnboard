@@ -48,9 +48,9 @@ test('removed Tokyo Night preference migrates to Burnboard', () => {
 
 test('the plot fills its container without stretching the Antigravity icon inside the usage tooltip', () => {
   const css = fs.readFileSync(path.resolve(__dirname,'../lib/ui/usage.css'),'utf8');
-  assert.ok(css.includes('#usagePlot > svg'));
-  assert.ok(!css.includes('#usagePlot svg'));
-  assert.ok(css.includes('#usageTip .mlogo'));
+  assert.ok(css.includes('.usage-plot > svg'));
+  assert.ok(!css.includes('.usage-plot svg'));
+  assert.ok(css.includes('.usage-tip .mlogo'));
 });
 
 test('Activity exposes a fixed-time pace lens with an 8-hour default', () => {
@@ -286,4 +286,34 @@ test('team comparisons leave Live activity reachable and provide a way back to U
   assert.ok(get('#activityCompare').href.startsWith('#usage?'));
   comparison.navigation();
   assert.equal(get('#activityCompare').href, '#usage?scope=team');
+});
+
+test('stacked model shades stay distinct within families and stable across filters', () => {
+  const usage = fs.readFileSync(path.resolve(__dirname, '../lib/ui/usage.js'), 'utf8');
+  const palette = usage.slice(usage.indexOf('function modelPalette('), usage.indexOf('function bandPath('));
+  const groups = new Function('vendorForModel', palette + ';return modelPalette;')(require('../lib/model-facets').vendorForModel);
+  const names = ['gpt-5.4','claude-opus-5','gemini-4-carbon','unknown','claude-sonnet-5','codex-auto-review','gemini-4-neon'];
+  const tiers = [
+    ['claude-fable-5-2','claude-opus-5-6','claude-sonnet-5-6','claude-haiku-5-5'],
+    ['gpt-6.3-astra','gpt-6.2-sol','gpt-6.1-terra','gpt-6-luna'],
+    ['gemini-4-carbon','gemini-4-neon','gemini-helium','gemini-4-hydrogen'],
+  ];
+  for (const family of tiers) {
+    const [{ members, shades }] = groups([...family].reverse());
+    assert.deepEqual(members, family);
+    const levels = members.map(name => parseFloat(shades.get(name).split(' ')[2]));
+    assert.ok(levels.every((value,i) => !i || levels[i-1] < value));
+  }
+  const all = groups(names);
+  assert.deepEqual(all.map(g => g.label), ['Claude','Codex','Antigravity','Other']);
+  assert.equal(new Set(all.flatMap(g => [...g.shades.values()])).size, names.length);
+  for (const { members, shades } of all) {
+    const hues = members.map(name => shades.get(name).split(' ')[0]);
+    assert.equal(new Set(hues).size, 1);
+    const name = members.at(-1);
+    const original = shades.get(name);
+    const [filtered] = groups([name]);
+    assert.deepEqual(filtered.members, [name]);
+    assert.equal(filtered.shades.get(name), original);
+  }
 });
