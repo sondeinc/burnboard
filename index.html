@@ -113,9 +113,6 @@
   #livePause { background: var(--panel); color: var(--dim); border: 1px solid var(--border); border-radius: 6px;
     padding: 4px 12px; font: inherit; font-size: 12px; cursor: pointer; margin-right: 10px; }
   #livePause.on { background: var(--yellow); color: var(--on-yellow); border-color: var(--yellow); }
-  .badge.src-codex { color: var(--green); border-color: #1c4a26; }
-  .badge.src-claude { color: #e8875a; border-color: #5c3520; }
-  .badge.src-antigravity { color: #5b9cf6; border-color: #27466f; }
   #srcSeg { margin-left: auto; flex:none; }
   .theme-picker { display: inline-flex; flex-direction: column; align-items: stretch; gap: 2px;
     color: var(--dim); font-size: 12px; white-space: nowrap; }
@@ -135,14 +132,13 @@
   .run-heading { margin: 0 0 12px; padding: 0 16px; }
   .badge { font: 11px/1.4 var(--mono); background: var(--panel2); border: 1px solid var(--border);
     border-radius: 4px; padding: 1px 6px; color: var(--dim); white-space: nowrap; }
-  .badge.model { color: var(--mcol, var(--accent)); border-color: color-mix(in srgb, var(--mcol, var(--accent)) 45%, var(--border));
+  .badge.model, .badge.src-codex, .badge.src-claude, .badge.src-antigravity { color: var(--model-ink); border-color: color-mix(in srgb, var(--mcol, var(--accent)) 45%, var(--border));
     background: color-mix(in srgb, var(--mcol, var(--accent)) 14%, var(--panel2));
     display: inline-flex; align-items: center; gap: 5px; }
   .mlogo { width: 12px; height: 12px; display: block; flex: none; pointer-events: none; }
   /* the OpenAI file is black-on-white: invert it, then screen away the black ground */
   .mlogo.openai { width: 14px; height: 14px; margin: -1px;
     filter: var(--logo-filter); mix-blend-mode: var(--logo-blend); }
-  .badge.src-codex, .badge.src-claude, .badge.src-antigravity { display: inline-flex; align-items: center; gap: 5px; }
   #srcSeg button { display: inline-flex; align-items: center; gap: 5px; }
   #srcSeg button[hidden] { display: none; }
   #srcSeg button.on svg.mlogo { stroke: currentColor; }
@@ -168,6 +164,9 @@
     background: var(--border); }
   .focus-wrap .tree-tick::before { content: ''; position: absolute; left: 0; bottom: 0;
     width: 1px; height: 34px; background: var(--border); }
+  .focus .live-model { color:var(--model-ink); }
+  .focus { --model-line:color-mix(in srgb, var(--mcol) 55%, var(--model-ink)); }
+  .focus .pace-rate, .focus .pace-bars { --gauge:var(--model-line); }
   .focus.nested { background: var(--panel2); }
   .focus.nested .ftitle { font-size: 13.5px; }
   /* negative margin cancels the padding, so the hover band costs no layout */
@@ -1135,49 +1134,67 @@ function ago(ms) {
   return Math.round(m / 60) + 'h ago';
 }
 // ---- model identity -------------------------------------------------------
-// Each model gets one colour + one mark, so a panel's provenance reads at a
-// glance: the OpenAI blossom for Codex models, the Claude burst for Claude
-// Code, the terminal glyph for Codex's auto-review guardian.
 // The vendors' own logo files, embedded verbatim: the OpenAI logomark from
 // OpenAI's GitHub avatar (black on white, so it is inverted and screen-blended
 // to sit white on the dark panels) and the Claude mark from claude.ai/favicon.svg
-// (already Claude orange, transparent background). The guardian is an OpenAI
-// model too, so it carries the same logomark and is told apart by its colour.
+// (already Claude orange, transparent background).
 const OPENAI_MARK = '<img class="mlogo openai" alt="" aria-hidden="true" src="data:image/png;base64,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">';
 const CLAUDE_MARK = '<img class="mlogo claude" alt="" aria-hidden="true" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQ4IiBoZWlnaHQ9IjI0OCIgdmlld0JveD0iMCAwIDI0OCAyNDgiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxwYXRoIGQ9Ik01Mi40Mjg1IDE2Mi44NzNMOTguNzg0NCAxMzYuODc5TDk5LjU0ODUgMTM0LjYwMkw5OC43ODQ0IDEzMy4zMzRIOTYuNDkyMUw4OC43MjM3IDEzMi44NjJMNjIuMjM0NiAxMzIuMTUzTDM5LjMxMTMgMTMxLjIwN0wxNy4wMjQ5IDEzMC4wMjZMMTEuNDIxNCAxMjguODQ0TDYuMiAxMjEuODczTDYuNzA5NCAxMTguNDQ3TDExLjQyMTQgMTE1LjI1N0wxOC4xNzEgMTE1Ljg0N0wzMy4wNzExIDExNi45MTFMNTUuNDg1IDExOC40NDdMNzEuNjU4NiAxMTkuMzkyTDk1LjcyOCAxMjEuODczSDk5LjU0ODVMMTAwLjA1OCAxMjAuMzM3TDk4Ljc4NDQgMTE5LjM5Mkw5Ny43NjU2IDExOC40NDdMNzQuNTg3NyAxMDIuNzMyTDQ5LjQ5OTUgODYuMTkwNUwzNi4zODIzIDc2LjYyTDI5LjM3NzkgNzEuNzc1N0wyNS44MTIxIDY3LjI4NThMMjQuMjgzOSA1Ny4zNjA4TDMwLjY1MTUgNTAuMjcxNkwzOS4zMTEzIDUwLjg2MjNMNDEuNDc2MyA1MS40NTMxTDUwLjI2MzYgNTguMTg3OUw2OC45ODQyIDcyLjcyMDlMOTMuNDM1NyA5MC42ODA0TDk3LjAwMTUgOTMuNjM0M0w5OC40Mzc0IDkyLjY2NTJMOTguNjU3MSA5MS45ODAxTDk3LjAwMTUgODkuMjYyNUw4My43NTcgNjUuMjc3Mkw2OS42MjEgNDAuODE5Mkw2My4yNTM0IDMwLjY1NzlMNjEuNTk3OCAyNC42MzJDNjAuOTU2NSAyMi4xMDMyIDYwLjU3OSAyMC4wMTExIDYwLjU3OSAxNy40MjQ2TDY3LjgzODEgNy40OTk2NUw3MS45MTMzIDYuMTk5OTVMODEuNzE5MyA3LjQ5OTY1TDg1Ljc5NDYgMTEuMDQ0M0w5MS45MDc0IDI0Ljk4NjVMMTAxLjcxNCA0Ni44NDUxTDExNi45OTYgNzYuNjJMMTIxLjQ1MyA4NS40ODE2TDEyMy44NzMgOTMuNjM0M0wxMjQuNzY0IDk2LjExNTVIMTI2LjI5MlY5NC42OTc2TDEyNy41NjYgNzcuOTE5N0wxMjkuODU4IDU3LjM2MDhMMTMyLjE1IDMwLjg5NDJMMTMyLjkxNSAyMy40NTA1TDEzNi42MDggMTQuNDcwOEwxNDMuOTk0IDkuNjI2NDNMMTQ5LjcyNSAxMi4zNDRMMTU0LjQzNyAxOS4wNzg4TDE1My44IDIzLjQ1MDVMMTUwLjk5OCA0MS42NDYzTDE0NS41MjIgNzAuMTIxNUwxNDEuOTU3IDg5LjI2MjVIMTQzLjk5NEwxNDYuNDE0IDg2Ljc4MTNMMTU2LjA5MyA3NC4wMjA2TDE3Mi4yNjYgNTMuNjk4TDE3OS4zOTggNDUuNjYzNUwxODcuODAzIDM2LjgwMkwxOTMuMTUyIDMyLjU0ODRIMjAzLjM0TDIxMC43MjYgNDMuNjU0OUwyMDcuNDE1IDU1LjExNTlMMTk2Ljk3MiA2OC4zNDkyTDE4OC4zMTIgNzkuNTczOUwxNzUuODk2IDk2LjIwOTVMMTY4LjE5MSAxMDkuNTg1TDE2OC44ODIgMTEwLjY4OUwxNzAuNzM4IDExMC41M0wxOTguNzU1IDEwNC41MDRMMjEzLjkxIDEwMS43ODdMMjMxLjk5NCA5OC43MTQ5TDI0MC4xNDQgMTAyLjQ5NkwyNDEuMDM2IDEwNi4zOTVMMjM3Ljg1MiAxMTQuMzExTDIxOC40OTUgMTE5LjAzN0wxOTUuODI2IDEyMy42NDVMMTYyLjA3IDEzMS41OTJMMTYxLjY5NiAxMzEuODkzTDE2Mi4xMzcgMTMyLjU0N0wxNzcuMzYgMTMzLjkyNUwxODMuODU1IDEzNC4yNzlIMTk5Ljc3NEwyMjkuNDQ3IDEzNi41MjRMMjM3LjIxNSAxNDEuNjA1TDI0MS44IDE0Ny44NjdMMjQxLjAzNiAxNTIuNzExTDIyOS4wNjUgMTU4LjczN0wyMTMuMDE5IDE1NC45NTZMMTc1LjQ1IDE0NS45NzdMMTYyLjU4NyAxNDIuNzg3SDE2MC44MDVWMTQzLjg1TDE3MS41MDIgMTU0LjM2NkwxOTEuMjQyIDE3Mi4wODlMMjE1LjgyIDE5NS4wMTFMMjE3LjA5NCAyMDAuNjgyTDIxMy45MSAyMDUuMTcyTDIxMC41OTkgMjA0LjY5OUwxODguOTQ5IDE4OC4zOTRMMTgwLjU0NCAxODEuMDY5TDE2MS42OTYgMTY1LjExOEgxNjAuNDIyVjE2Ni43NzJMMTY0Ljc1MiAxNzMuMTUyTDE4Ny44MDMgMjA3Ljc3MUwxODguOTQ5IDIxOC40MDVMMTg3LjI5NCAyMjEuODMyTDE4MS4zMDggMjIzLjk1OUwxNzQuODEzIDIyMi43NzdMMTYxLjE4NyAyMDMuNzU0TDE0Ny4zMDUgMTgyLjQ4NkwxMzYuMDk4IDE2My4zNDVMMTM0Ljc0NSAxNjQuMkwxMjguMDc1IDIzNS40MkwxMjUuMDE5IDIzOS4wODJMMTE3Ljg4NyAyNDEuOEwxMTEuOTAyIDIzNy4zMUwxMDguNzE4IDIyOS45ODRMMTExLjkwMiAyMTUuNDUyTDExNS43MjIgMTk2LjU0N0wxMTguNzc5IDE4MS41NDFMMTIxLjU4IDE2Mi44NzNMMTIzLjI5MSAxNTYuNjM2TDEyMy4xNCAxNTYuMjE5TDEyMS43NzMgMTU2LjQ0OUwxMDcuNjk5IDE3NS43NTJMODYuMzA0IDIwNC42OTlMNjkuMzY2MyAyMjIuNzc3TDY1LjI5MSAyMjQuNDMxTDU4LjI4NjcgMjIwLjc2OEw1OC45MjM1IDIxNC4yN0w2Mi44NzEzIDIwOC40OEw4Ni4zMDQgMTc4LjcwNUwxMDAuNDQgMTYwLjE1NUwxMDkuNTUxIDE0OS41MDdMMTA5LjQ2MiAxNDcuOTY3TDEwOC45NTkgMTQ3LjkyNEw0Ni42OTc3IDE4OC41MTJMMzUuNjE4MiAxODkuOTNMMzAuNzc4OCAxODUuNDRMMzEuNDE1NiAxNzguMTE1TDMzLjcwNzkgMTc1Ljc1Mkw1Mi40Mjg1IDE2Mi44NzNaIiBmaWxsPSIjRDk3NzU3Ii8+Cjwvc3ZnPgo=">';
-const CODEX_MARK = OPENAI_MARK;
 // A plain drawn arc, not Google's logo.
-const ANTIGRAVITY_MARK = '<svg class="mlogo" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#5b9cf6" stroke-width="3.4" stroke-linecap="round"><path d="M3 21C7 21 7.5 4 12 4s5 17 9 17"/></svg>';
+const ANTIGRAVITY_MARK = '<svg class="mlogo" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M3 21C7 21 7.5 4 12 4s5 17 9 17"/></svg>';
 
-const MODEL_COLORS = {
-  // Codex
-  'sol': '#f0a13a', 'terra': '#e0687e', 'luna': '#7aa2f7', 'gpt-5.5': '#9aa7b4',
-  'codex-auto-review': '#2dd4bf',
-  // Claude Code
-  'opus': '#bc8cff', 'sonnet': '#6ee7a8', 'haiku': '#e8875a',
-  // Gemini
-  'carbon': '#4f7df0', 'neon': '#f472b6', 'helium': '#facc6b', 'hydrogen': '#5bc8f6',
-};
-// unknown/new models still get a stable colour of their own
-function hashHue(s) {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return h % 360;
+// Usage bands and Live Activity use the same family and tier. These are
+// display tiers, not measured benchmark scores.
+const MODEL_FAMILIES = [
+  ['claude', 'Claude', 24, 94, { fable:34, opus:42, sonnet:58, haiku:77 }],
+  ['codex', 'Codex', 212, 22, { astra:37, pro:37, sol:51, terra:66, mini:70, luna:80, nano:83 }],
+  ['antigravity', 'Antigravity', 170, 69, { carbon:36, pro:36, neon:50, helium:66, flash:66, hydrogen:80, lite:80 }],
+  ['', 'Other', 278, 54, {}],
+];
+const MODEL_LEVELS = new Map([
+  ['claude-fable-5-2',31], ['claude-fable-5-1',34], ['claude-fable-5',37],
+  ['claude-opus-5-6',39], ['claude-opus-5-5',42], ['claude-opus-5',45],
+  ['claude-opus-4-8',47], ['claude-opus-4-7',49], ['claude-opus-4-6',51],
+  ['claude-sonnet-5-6',55], ['claude-sonnet-5-5',58], ['claude-sonnet-5',61], ['claude-sonnet-4-6',64],
+  ['claude-haiku-5-5',74], ['claude-haiku-4-5',81],
+  ['gpt-6.3-astra',33], ['gpt-6.2-astra',37], ['gpt-6-astra',41], ['gpt-5.6-astra',44],
+  ['gpt-6.2-sol',47], ['gpt-6.1-sol',51], ['gpt-6-sol',54], ['gpt-5.6-sol',57],
+  ['gpt-6.1-terra',64], ['gpt-5.6-terra',68], ['gpt-6-luna',78], ['gpt-5.6-luna',82],
+  ['gpt-5.5',45], ['gpt-5.4',49], ['gpt-5.2',53], ['gpt-5.1',56], ['gpt-5',62],
+  ['gpt-5.4-mini',70], ['gpt-5-mini',73], ['gpt-5.4-nano',84], ['gpt-5-nano',87],
+]);
+
+function modelTone(model, source) {
+  const name = String(model || '').trim().toLowerCase();
+  const vendor = vendorForModel(name) || vendorForSource(source);
+  const [id, , hue, saturation, tiers] = MODEL_FAMILIES.find(f => f[0] === vendor) || MODEL_FAMILIES.at(-1);
+  const tier = name.split('-').findLast(part => Object.hasOwn(tiers, part));
+  const level = MODEL_LEVELS.get(name) ?? (tier ? tiers[tier] : 59);
+  const shade = `hsl(${hue} ${saturation}% ${level}%)`;
+  // Small text needs contrast even for the deepest and palest chart fills.
+  const onLight = id === 'antigravity' ? 23 : 29;
+  const ink = `light-dark(hsl(${hue} ${saturation}% ${onLight}%), hsl(${hue} ${saturation}% 74%))`;
+  return { id, level, shade, ink };
 }
-function modelStyle(model, source) {
-  const m = String(model || '').toLowerCase();
-  if (!m) return { color: '#8b98a5', mark: '', label: '' };
-  const review = m.includes('auto-review') || m.includes('guardian');
-  const claude = source === 'claude' || m.startsWith('claude');
-  const gemini = m.startsWith('gemini') || (source === 'antigravity' && !vendorForModel(m));
-  let color = MODEL_COLORS[m];
-  if (!color) color = MODEL_COLORS[m.split('-').pop()];       // gpt-5.6-sol → sol
-  if (!color) {                                              // claude-sonnet-5 → sonnet
-    const hit = Object.keys(MODEL_COLORS).find(k => m.includes(k));
-    if (hit) color = MODEL_COLORS[hit];
+
+function modelPalette(names) {
+  const tones = new Map(names.map(name => [name, modelTone(name)]));
+  const groups = [];
+  for (const [id, label] of MODEL_FAMILIES) {
+    const members = names.filter(name => tones.get(name).id === id);
+    if (!members.length) continue;
+    members.sort((a,b) => tones.get(a).level - tones.get(b).level);
+    const shades = new Map(members.map(name => [name, tones.get(name).shade]));
+    groups.push({ label, members, shades });
   }
-  if (!color) color = `hsl(${hashHue(m)} 62% 66%)`;
-  return { color, mark: review ? CODEX_MARK : claude ? CLAUDE_MARK : gemini ? ANTIGRAVITY_MARK : OPENAI_MARK, label: model };
+  return groups;
+}
+
+function modelStyle(model, source) {
+  const tone = modelTone(model, source);
+  const mark = tone.id === 'claude' ? CLAUDE_MARK : tone.id === 'antigravity' ? ANTIGRAVITY_MARK
+    : tone.id === 'codex' ? OPENAI_MARK : '';
+  return { color:tone.ink, shade:tone.shade, mark, label:model };
 }
 const MODEL_VENDOR_PREFIX = 'vendor:';
 const MODEL_VENDOR_FAMILIES = [
@@ -1209,10 +1226,7 @@ const modelVendor = (value) => String(value || '').startsWith(MODEL_VENDOR_PREFI
 function modelFacetStyle(value) {
   const vendor = modelVendor(value);
   if (!vendor) return modelStyle(value);
-  if (vendor === 'claude') return { color: '#e8875a', mark: CLAUDE_MARK, label: vendor };
-  if (vendor === 'codex') return { color: '#3fb950', mark: OPENAI_MARK, label: vendor };
-  if (vendor === 'antigravity') return { color: '#5b9cf6', mark: ANTIGRAVITY_MARK, label: vendor };
-  return { color: `hsl(${hashHue(vendor)} 62% 66%)`, mark: '', label: vendor };
+  return { ...modelStyle('', vendor), label:vendor };
 }
 function matchesModelFacet(session, value) {
   if (!value) return true;
@@ -1225,7 +1239,7 @@ function matchesModelFacet(session, value) {
 function modelBadge(model, source) {
   const mi = modelStyle(model, source);
   if (!mi.label) return '';
-  return `<span class="badge model" style="--mcol:${mi.color}"
+  return `<span class="badge model" style="--mcol:${mi.shade};--model-ink:${mi.color}"
     title="model: ${attr(model)}">${mi.mark}${esc(model)}</span>`;
 }
 // bare mark, for tight spots (meta lines, table cells)
@@ -1407,7 +1421,11 @@ function renderQuota(snap) {
 // ---------------------------------------------------------------------------
 const SRC_LABEL = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity' };
 const SRC_MARK = { codex: OPENAI_MARK, claude: CLAUDE_MARK, antigravity: ANTIGRAVITY_MARK };
-const srcBadge = (id) => id ? `<span class="badge src-${esc(id)}">${SRC_MARK[id] || ''}${esc(SRC_LABEL[id] || id)}</span>` : '';
+function srcBadge(id) {
+  if (!id) return '';
+  const { shade, ink } = modelTone('', id);
+  return `<span class="badge src-${attr(id)}" style="--mcol:${shade};--model-ink:${ink}">${SRC_MARK[id] || ''}${esc(SRC_LABEL[id] || id)}</span>`;
+}
 let srcFilter = '';        // '' = all agents | 'codex' | 'claude' | 'antigravity'
 // Offered once this machine, or a team report, turns out to have Antigravity usage.
 const antigravityShown = () => !$('#srcAntigravity').hidden;
@@ -1726,10 +1744,10 @@ function focusBlock(t, depth) {
   if (t.originator) badges.push(`<span class="badge">${esc(t.originator)}</span>`);
 
   // guardians report no model of their own — label them as Codex's reviewer
-  const mstyle = modelStyle(t.primaryModel
-    || ((t.autoReview || t.agentKind === 'guardian') ? 'codex-auto-review' : ''), t.source);
+  const reviewer = t.autoReview || t.agentKind === 'guardian';
+  const mstyle = modelStyle(t.primaryModel || (reviewer ? 'codex-auto-review' : usedModels[0]), t.source);
   const mtag = t.primaryModel ? modelMark(t.primaryModel, t.source) + esc(t.primaryModel)
-    : (mstyle.mark ? `<span class="mmark" style="color:${mstyle.color}">${mstyle.mark}</span>codex reviewer` : '');
+    : (reviewer ? `<span class="mmark" style="color:${mstyle.color}">${mstyle.mark}</span>codex reviewer` : '');
   const tk = t.tokens || {};
   const ctxPct = t.contextUsed != null ? t.contextUsed : null;
   const proj = t.git ? `${esc(t.git.repo || t.project)} @ ${esc(t.git.branch)}` : esc(t.project || '');
@@ -1750,7 +1768,7 @@ function focusBlock(t, depth) {
 
   return `
     <div class="focus ${open ? 'expanded' : ''} ${nested ? 'nested' : ''}" data-id="${t.id}"
-         style="--mcol:${mstyle.color}">
+         style="--mcol:${mstyle.shade};--model-ink:${mstyle.color}">
       <div class="fhead" onclick="toggleExp('${t.id}')">
         <span class="expander"><i>▸</i>${open ? 'hide' : 'details'}</span>
         <span class="dot ${t.status}"></span>
@@ -1761,7 +1779,7 @@ function focusBlock(t, depth) {
         <span class="fhead-tok">${kfmtN(t.cumReqTokens || tk.total_tokens)} tok${ctxPct != null ? ` · ${ctxPct}% ctx` : ''} · ${t.toolCallCount} cmds · ${t.turnsCompleted}/${t.turnsStarted} turns${t.compactions ? ` · ${t.compactions}⤺` : ''}</span>
         <a href="#" onclick="openInvestigation('${t.id}','${t.source}');event.stopPropagation();return false" class="tl-link">investigate →</a>
       </div>
-      <div class="fmeta">${proj}${worktreeMeta}${mtag ? ' · ' + mtag : ''}${t.effort ? ' · effort:' + esc(t.effort) : ''}${t.serviceTier ? ' · ' + esc(t.serviceTier) : ''}</div>
+      <div class="fmeta">${proj}${worktreeMeta}${mtag ? ' · <span class="live-model">' + mtag + '</span>' : ''}${t.effort ? ' · effort:' + esc(t.effort) : ''}${t.serviceTier ? ' · ' + esc(t.serviceTier) : ''}</div>
       ${nested ? '' : lineageLine(t)}
       <div class="promptmini" data-tip-id="${t.id}">${esc(promptLine)}</div>
       <div class="chartwrap">${activityChart(t.tokenSeries, open ? 230 : (nested ? 92 : 140), true, t.id)}</div>
@@ -1936,7 +1954,7 @@ function paceChart(series, H, clickable, threadId, hours) {
   const area = `${line} L ${x(count - 1).toFixed(2)} ${ih} L ${x(0).toFixed(2)} ${ih} Z`;
   const bw = Math.max(1, iw / count * 0.72);
   const bars = perHour.map((v, i) => v ? `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(v).toFixed(1)}"
-    width="${bw.toFixed(1)}" height="${(ih - y(v)).toFixed(1)}" fill="var(--accent)" opacity="0.18"><title>${fmt(raw[i])} tokens in ${bucketLabel}</title></rect>` : '').join('');
+    width="${bw.toFixed(1)}" height="${(ih - y(v)).toFixed(1)}" fill="var(--model-line, var(--accent))" opacity="0.18"><title>${fmt(raw[i])} tokens in ${bucketLabel}</title></rect>` : '').join('');
   const chartAttrs = clickable ? ` data-chart-clickable="1" data-t0="${start}" data-t1="${end}"`
     + (threadId ? ` data-thread="${attr(threadId)}"` : '') : '';
   const total = raw.reduce((a, v) => a + v, 0);
@@ -1947,8 +1965,8 @@ function paceChart(series, H, clickable, threadId, hours) {
       <span class="pace-bars" title="Actual token use per interval">${bucketLabel} intervals</span>`,
     scale: f => kfmt(top * (1-f)), ticks: f => chartClock(start + f * (end-start)),
     plot: `${bars}
-        <path d="${area}" fill="var(--accent)" opacity="0.1"/>
-        <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`,
+        <path d="${area}" fill="var(--model-line, var(--accent))" opacity="0.1"/>
+        <path d="${line}" fill="none" stroke="var(--model-line, var(--accent))" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`,
     overlay, iw, ih, attrs: chartAttrs, clickable,
   });
 }
@@ -2000,7 +2018,7 @@ function consumptionChart(series, H, clickable, threadId) {
     };
     const segs = parts.length
       ? parts.map(q => p[q.k] ? rect(p[q.k] / tot * bh, q.color, q.op) : '').join('')
-      : rect(bh, 'var(--accent)', .45);
+      : rect(bh, 'var(--model-line, var(--accent))', .45);
     return `<g><title>${labels[i]}</title>${segs}</g>`;
   }).join('');
 
@@ -2024,8 +2042,8 @@ function consumptionChart(series, H, clickable, threadId) {
     scale: f => kfmt(top - f * (top - base)),
     ticks: f => chartClock(times[Math.min(count - 1, Math.floor(f * count))]),
     plot: `${bars}${marks}
-        <path d="${area}" fill="var(--accent)" opacity="0.08"/>
-        <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`,
+        <path d="${area}" fill="var(--model-line, var(--accent))" opacity="0.08"/>
+        <path d="${d}" fill="none" stroke="var(--model-line, var(--accent))" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`,
     overlay, iw, ih, attrs, clickable,
   });
 }

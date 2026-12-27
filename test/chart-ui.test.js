@@ -289,9 +289,7 @@ test('team comparisons leave Live activity reachable and provide a way back to U
 });
 
 test('stacked model shades stay distinct within families and stable across filters', () => {
-  const usage = fs.readFileSync(path.resolve(__dirname, '../lib/ui/usage.js'), 'utf8');
-  const palette = usage.slice(usage.indexOf('function modelPalette('), usage.indexOf('function bandPath('));
-  const groups = new Function('vendorForModel', palette + ';return modelPalette;')(require('../lib/model-facets').vendorForModel);
+  const { modelPalette: groups } = modelHelpers();
   const names = ['gpt-5.4','claude-opus-5','gemini-4-carbon','unknown','claude-sonnet-5','codex-auto-review','gemini-4-neon'];
   const tiers = [
     ['claude-fable-5-2','claude-opus-5-6','claude-sonnet-5-6','claude-haiku-5-5'],
@@ -316,4 +314,41 @@ test('stacked model shades stay distinct within families and stable across filte
     assert.deepEqual(filtered.members, [name]);
     assert.equal(filtered.shades.get(name), original);
   }
+});
+
+function modelHelpers() {
+  const script = inlineScripts()[1];
+  const source = script.slice(script.indexOf('const OPENAI_MARK ='), script.indexOf('function matchesModelFacet('));
+  return new Function(source + ';return { modelPalette, modelStyle };')();
+}
+
+test('Live Activity uses the chart shade for each family and a readable label in both themes', () => {
+  const { modelPalette, modelStyle } = modelHelpers();
+  for (const [model, source] of [['claude-opus-5-6','claude'], ['gpt-6.3-astra','codex'],
+    ['gemini-4-carbon','antigravity'], ['codex-auto-review','codex']]) {
+    const style = modelStyle(model, source);
+    assert.equal(style.shade, modelPalette([model])[0].shades.get(model));
+    assert.equal(style.color, modelStyle('', source).color);
+    assert.ok(style.color.startsWith('light-dark('));
+    assert.ok(style.mark);
+  }
+  assert.equal(modelStyle('claude-opus-5-6','antigravity').shade, modelStyle('claude-opus-5-6').shade);
+  assert.equal(modelStyle('unknown','antigravity').color, modelStyle('gemini-4-neon').color);
+});
+
+test('model legends include only positive activity for the plotted lines, interval range and measure', () => {
+  const usage = fs.readFileSync(path.resolve(__dirname, '../lib/ui/usage.js'), 'utf8');
+  const source = usage.slice(usage.indexOf('function activeModels('), usage.indexOf('function plot('));
+  const active = new Function(source + ';return activeModels;')();
+  const a = { key:'station:a' }, b = { key:'station:b' };
+  const series = [{ lines:{} }, { lines:{
+    [a.key]: { models:{ opus:{tokens:1, usd:0}, idle:{tokens:0, usd:0} } },
+    [b.key]: { models:{ carbon:{tokens:10, usd:0.001} } },
+  } }];
+  assert.deepEqual(active(series, [a], m => m.tokens), ['opus']);
+  assert.deepEqual(active(series, [b], m => m.tokens), ['carbon']);
+  assert.deepEqual(active(series, [a,b], m => m.tokens), ['carbon','opus']);
+  assert.deepEqual(active(series, [a,b], m => m.usd), ['carbon']);
+  assert.deepEqual(active(series, [a], m => m.usd), []);
+  assert.deepEqual(active(series.slice(0,1), [a,b], m => m.tokens), []);
 });
