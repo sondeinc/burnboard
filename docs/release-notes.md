@@ -8,6 +8,10 @@ choice on this dashboard port. The indicator distinguishes successful sync
 from pending, paused, stale and failed exchanges. [Setup and migration](../README.md#change-sharing-without-restarting)
 cover existing service flags, retained history and enrollment.
 
+On a dedicated Linux or macOS hub, use **Teams → Cloudflare Tunnel** in the
+existing local admin dashboard to [set up Internet access](cloudflare.md).
+The hub and dashboard share the same OS account. Your LAN enrollment stays in place.
+
 ## Unreleased · Several data folders
 
 Repeat `--root`, `--claude-root` or `--antigravity-root` to read more than one

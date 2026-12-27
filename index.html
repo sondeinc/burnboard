@@ -681,7 +681,7 @@
     <div class="ta-head">
       <div><h2>Teams</h2><span id="teamSubtitle">Manage reporting groups on this workstation.</span></div>
       <button id="sharingOptions" aria-expanded="false" aria-controls="sharingGuide" hidden>Sharing setup</button>
-      <button id="cfOpen" hidden>Cloudflare Tunnel</button>
+      <button id="cfOpen" aria-haspopup="dialog" aria-controls="cfWizard" hidden>Cloudflare Tunnel</button>
       <button id="teamRefresh">Refresh</button>
       <button id="teamNew" class="ta-primary" disabled>+ New team</button>
     </div>
@@ -689,20 +689,42 @@
       <div class="ta-head">
         <div><h3 id="membershipTitle">Checking sharing…</h3><small id="membershipDetail"></small></div>
         <button id="shareSpoke" class="ta-primary" hidden>Join a team</button>
+        <span class="wan-join" role="group" aria-labelledby="joinWan">
+          <button id="joinWan" aria-controls="joinSpoke" aria-expanded="false" hidden>Join WAN with code</button>
+        </span>
         <button id="shareHub" hidden>Host a hub</button>
         <button id="sharePilot" hidden>Pair computers</button>
+        <button id="returnLan" hidden>Switch back to LAN</button>
         <button id="shareOff" hidden>Turn off sharing</button>
       </div>
+      <div id="wanAccess" class="ta-head" hidden>
+        <div><h3 id="wanTitle"></h3><small id="wanInstructions"></small></div>
+        <button id="inviteWan" class="ta-primary" aria-haspopup="dialog" aria-controls="hubEnrollment" hidden>Invite via WAN</button>
+        <button id="switchWan" class="ta-primary" hidden>Switch to WAN</button>
+      </div>
+      <details id="savedSpokes" hidden>
+        <summary>Switch saved workstation</summary>
+        <div class="ta-actions" id="savedSpokeList"></div>
+      </details>
       <p id="membershipMessage" role="alert"></p>
     </section>
+    <aside id="wanJoinHint" class="share-tip" role="tooltip" hidden>
+      You’re already connected<span id="wanJoinTeams"></span> over WAN.
+      Choose <b>Turn off sharing</b> to disconnect and keep your enrollment.
+      <span id="wanJoinLan" hidden>Or choose <b>Switch back to LAN</b> to keep sharing on the same hub.</span>
+    </aside>
     <form class="ta-panel cf-form" id="joinSpoke" hidden>
-      <h3>Join a team <button data-tip="join"></button></h3>
+      <h3><b id="joinTitle">Join a team</b> <button data-tip="join"></button></h3>
+      <p id="joinCurrent" hidden></p>
       <div class="share-diagram" data-map="join"></div>
-      <p>Paste a single-use invitation from a trusted administrator. Check the destination before sharing your history.</p>
-      <label>Invitation<textarea name="invitation" rows="3" required spellcheck="false" autocomplete="off" maxlength="8192"></textarea></label>
+      <p id="joinHelp">Paste a single-use invitation from a trusted administrator. Check the destination before sharing your history.</p>
+      <label>Burnboard invitation code<textarea name="invitation" rows="3" required spellcheck="false" autocomplete="off" maxlength="8192" aria-describedby="joinHelp joinDestination"></textarea></label>
       <p id="joinDestination" role="status"></p>
       <p>Share usage history, model names and token counts for Sonde, Burnboard and Other. Prompts, paths, commands and credentials stay local.</p>
-      <button class="ta-primary" disabled>Join and share usage</button>
+      <div class="ta-actions">
+        <button type="button" id="cancelJoin">Cancel</button>
+        <button class="ta-primary" disabled>Join and share usage</button>
+      </div>
     </form>
     <p id="teamMessage" role="status"></p>
     <section id="sharingGuide" hidden aria-labelledby="sharingTitle">
@@ -721,7 +743,7 @@
             <dt>Requires</dt><dd>One online hub with a stable private IP address. No Cloudflare account needed.</dd></dl>
           <div class="share-actions">
             <button data-plan="lanSteps" aria-controls="lanSteps" aria-expanded="false">Set up a LAN hub</button>
-            <button data-plan="joinSteps" aria-controls="joinSteps" aria-expanded="false">Join a team</button>
+            <button id="lanJoin" data-plan="joinSteps" aria-controls="joinSteps" aria-expanded="false">Join a team</button>
           </div>
         </article>
         <article class="ta-panel share-card" id="wanOption">
@@ -734,7 +756,10 @@
             <dt>Requires</dt><dd>An online hub and a Cloudflare domain. Teammates only need Burnboard.</dd></dl>
           <div class="share-actions">
             <button data-plan="hostSteps" aria-controls="hostSteps" aria-expanded="false">Set up a WAN hub</button>
-            <button data-plan="joinSteps" aria-controls="joinSteps" aria-expanded="false">Join a team</button>
+            <span class="wan-join" role="group" aria-labelledby="wanJoin">
+              <button id="wanJoin" aria-controls="joinSpoke" aria-expanded="false" hidden>Join WAN with code</button>
+            </span>
+            <button id="wanAction" class="ta-primary" hidden></button>
           </div>
         </article>
       </div>
@@ -746,7 +771,7 @@
       </div>
       <div class="share-steps ta-panel" id="hostSteps" hidden tabindex="-1">
         <h4>WAN · On the computer that stays online</h4>
-        <p>Use Node 24 or later and OpenSSL. Run from the Burnboard directory after installing dependencies. Choose <b>Host a hub</b> above. The host contributes its own usage as <b>hub-admin</b>.</p>
+        <p id="hostIntro">On a new host, use Node 24 or later and OpenSSL, then choose <b>Host a hub</b> in Teams. For an existing hub, use its local admin dashboard and keep the current enrollment.</p>
         <ol><li>Open <b>Teams → Cloudflare Tunnel</b> on the hub and follow the connector, route and verification steps.</li>
           <li>Once verified, choose <b>Invite workstation</b> and send each code privately.</li>
           <li>Add enrolled workstations to a team and select which repositories they can see.</li></ol>
@@ -754,8 +779,8 @@
       </div>
       <div class="share-steps ta-panel" id="joinSteps" hidden tabindex="-1">
         <h4>Join a LAN or WAN hub</h4>
-        <p>Ask your administrator for an invitation. Use Node 24 or later and OpenSSL. Turn off any current sharing first.</p>
-        <p>Go to <b>Teams → Join a team</b>. Check the destination and approve sharing. No Cloudflare account or connector is needed here.</p>
+        <p>Ask your administrator for an invitation. Use Node 24 or later and OpenSSL. A spoke can join WAN without turning off sharing first.</p>
+        <p>In <b>Teams</b>, choose <b>Join WAN with code</b> for Internet access or <b>Join a team</b> for LAN. Check the destination and approve sharing. No Cloudflare account or connector is needed here.</p>
       </div>
       <article class="ta-panel" id="pairOption">
         <div class="share-eyebrow">LAN · Peer to peer <span hidden>Current setup</span></div>
@@ -786,21 +811,56 @@
           <option value="publish">Create a tunnel and DNS record</option>
           <option value="attach">Connect an existing dedicated tunnel</option>
         </select></label>
+        <details class="cf-instructions" id="cfCreateGuide">
+          <summary>How to create a dedicated tunnel with Burnboard</summary>
+          <ol>
+            <li>Use a domain with active Cloudflare DNS. Enter an unused subdomain such as <b>burnboard</b> and your domain, for example <b>example.com</b>.</li>
+            <li>Follow the API token steps below. Paste the temporary token and select <b>Create tunnel and DNS</b> once.</li>
+            <li>Burnboard creates the tunnel, configures the route and DNS, and starts the connector on this hub. You can skip manual setup in Cloudflare.</li>
+            <li>Select <b>Test connection</b>. Once verified, revoke the setup API token in Cloudflare and invite workstations from Teams.</li>
+          </ol>
+        </details>
         <div id="cfDomain">
           <label>Subdomain<input name="label" value="burnboard" required maxlength="63"></label>
           <label>Cloudflare domain<input name="domain" placeholder="example.com" required maxlength="189"></label>
         </div>
-        <label id="cfManual" hidden>Public hostname<input name="hostname" placeholder="burnboard.example.com" required></label>
+        <div id="cfManual" hidden>
+          <p>For automatic setup, choose <b>Create a tunnel and DNS record</b> above.</p>
+          <details class="cf-instructions" id="cfManualGuide">
+            <summary>How to create a dedicated tunnel in Cloudflare</summary>
+            <ol>
+              <li>Open <a href="https://dash.cloudflare.com/?to=/:account/tunnels" target="_blank" rel="noreferrer">Networking → Tunnels ↗</a> in the account that manages your domain.</li>
+              <li>Select <b>Create Tunnel</b>. Choose <b>Cloudflared</b> if asked. Name it <b>Burnboard</b> and select <b>Create Tunnel</b> to save it.</li>
+              <li>Burnboard runs the connector. Skip the service install command. If Cloudflare is waiting for a connection, leave that tab open and copy just the token from the command or tunnel overview.</li>
+              <li>Enter your planned hostname below, for example <code>burnboard.example.com</code>. Paste the tunnel token and select <b>Connect tunnel</b>.</li>
+              <li>Return to Cloudflare and select <b>Continue</b> if prompted. Under <b>Routes → Add route → Published application</b>, use the hostname, path and service shown in Burnboard’s <b>Verify</b> step.</li>
+            </ol>
+          </details>
+          <label>Public hostname<input name="hostname" placeholder="burnboard.example.com" required></label>
+        </div>
         <p id="cfPreview"></p>
-        <section id="cfPolicies" aria-label="Cloudflare API token permissions">
-          <a id="cfDocs" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">Create a scoped API token ↗</a>
+        <section id="cfPolicies" class="cf-instructions" aria-label="Cloudflare API token permissions">
+          <a id="cfDocs" href="https://dash.cloudflare.com/?to=/:account/settings/profile/api-tokens" target="_blank" rel="noreferrer">Open Cloudflare API tokens ↗</a>
           <ol>
-            <li><b>Entire Account</b> — Search for <code>cloudflared</code>. Select <b>Cloudflare One Connector: cloudflared → Edit</b>.</li>
-            <li><b>+ Add policy → Specified Domains</b> — Select <b id="cfZoneName">your domain</b>. Under DNS &amp; Zones, choose <b>DNS → Edit</b> and <b>Zone → Read</b>.</li>
+            <li>Select <b>Create token</b>, name it <b>Burnboard setup</b> and choose <b>Start from scratch</b> under Policies.</li>
+            <li>Choose <b>Start with an Account policy</b>. Keep <b>Include</b> and change <b>All accounts</b> to the account that owns your domain.</li>
+            <li>Search for <code>cloudflared</code>. Under <b>Cloudflare One / Zero Trust</b>, check <b>Edit</b> on <b>Cloudflare One Connector: cloudflared</b>. Leave <b>Connector Monitoring</b> unchecked.</li>
+            <li>Select <b>+ Add new policy → Add new Zone policy</b>. Keep <b>Include</b> and select only <b id="cfZoneName">your domain</b>.</li>
+            <li>In the Zone policy, search for each permission separately. Set <b>DNS → Edit</b> and <b>Zone → Read</b>.</li>
+            <li>Set a short <b>Token expiration</b>. Select <b>Continue to summary</b>, review both policies and choose <b>Create token</b>. Copy it now and paste it below. Cloudflare shows it once.</li>
           </ol>
           <details><summary>Check permissions on the review screen</summary>
-            <p>Check for <b>cloudflared Write</b>, <b>DNS Write</b> and <b>Zone Read</b>. DNS Read alone cannot create the record. Use a short expiration, then choose <b>Create token</b>.</p>
+            <p>Check for one account with <b>Cloudflare One Connector: cloudflared Write</b> and one zone with <b>DNS Write</b> and <b>Zone Read</b>. The summary may show <b>Write</b> for <b>Edit</b>.</p>
           </details>
+        </section>
+        <section id="cfTunnelToken" class="cf-instructions" aria-label="Where to find your tunnel token" hidden>
+          <a href="https://dash.cloudflare.com/?to=/:account/tunnels" target="_blank" rel="noreferrer">Open Cloudflare Tunnels ↗</a>
+          <ol>
+            <li>Under <b>Networking → Tunnels</b>, select the tunnel dedicated to this hub.</li>
+            <li>Open <b>Overview</b>. On the <b>Tunnel token</b> card, select <b>Copy</b>.</li>
+            <li>Paste only the token below. It usually starts with <code>eyJ</code>. Leave out any install command.</li>
+          </ol>
+          <p>Anyone with this token can run the tunnel. Give teammates a Burnboard invitation instead.</p>
         </section>
         <div><label for="cfSecret" id="cfTokenLabel">API token</label> <button data-tip="token"></button></div><input id="cfSecret" name="token" type="password" required autocomplete="off" spellcheck="false" maxlength="4096" aria-describedby="cfHelp">
         <p id="cfHelp"></p>
@@ -808,6 +868,16 @@
       </form>
       <div id="cfHealth" hidden>
         <h3 id="cfHostname"></h3>
+        <details class="cf-instructions" id="cfRouteGuide" hidden>
+          <summary>Finish the route in Cloudflare</summary>
+          <ol>
+            <li>Open your tunnel in <a href="https://dash.cloudflare.com/?to=/:account/tunnels" target="_blank" rel="noreferrer">Cloudflare Tunnels ↗</a>. Select <b>Continue</b> if prompted.</li>
+            <li>Check for an existing route first. To add one, choose <b>Routes → Add route → Published application</b>.</li>
+            <li>Set the subdomain and domain to form <code id="cfRouteHost"></code>. Enter <code>^/burnboard/v1$</code> for <b>Path</b>.</li>
+            <li>Set the service URL to <code id="cfRouteOrigin"></code>. If the protocol has a separate field, select <b>HTTP</b> and enter just <code id="cfRouteAddress"></code>. Keep the dashboard and private hub ports off the public route.</li>
+            <li>Save with <b>Add route</b>, then return here and select <b>Test connection</b>. Wait for verification before inviting teammates.</li>
+          </ol>
+        </details>
         <dl><dt>Connector</dt><dd id="cfRunning"></dd><dt>Public connection <button data-tip="test"></button></dt><dd id="cfCheck"></dd>
           <dt>New invitations <button data-tip="access"></button></dt><dd id="cfInvites"></dd></dl>
         <p id="cfAdvice"></p>
@@ -816,6 +886,7 @@
           <button data-cf="pause">Pause tunnel</button>
           <button data-cf="resume">Resume tunnel</button>
           <button class="ta-primary" data-cf="test">Test connection</button>
+          <button class="ta-primary" id="cfInvite" hidden>Invite via WAN</button>
         </div>
       </div>
       <p id="cfNotice" role="status"></p>
@@ -845,20 +916,24 @@
     <dialog id="hubEnrollment" aria-labelledby="hubTitle">
       <h2 id="hubTitle">Invite workstation <button data-tip="role"></button></h2>
       <form id="hubForm">
-        <p class="ta-note">Use a short alias visible to teammates. A replacement for a revoked device inherits its history and team memberships.</p>
-        <label>Workstation<input name="station" type="text" placeholder="e.g. studio-linux" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" autocomplete="off"></label>
+        <p id="inviteDestination" hidden></p>
+        <label>Workstation alias<input name="station" type="text" placeholder="e.g. alex-laptop" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="aliasFormat aliasFeedback aliasHelp aliasReuse"></label>
+        <p class="ta-note" id="aliasFormat">Use 1–40 lowercase letters, digits or hyphens. Start with a letter or digit. Spaces become hyphens. The alias “team” is reserved.</p>
+        <p id="aliasFeedback" role="status"></p>
+        <p class="ta-note" id="aliasHelp">Choose a name your teammates will recognize. It doesn’t need to match the computer’s hostname. Burnboard automatically assigns this alias when the workstation joins.</p>
+        <p class="ta-note" id="aliasReuse">If you reuse a revoked workstation’s alias, the replacement inherits its history and team memberships.</p>
         <label>Access<select name="access">
           <option value="member">Member · View assigned teams</option>
           <option value="manager">Manager · Also manage their budgets</option>
           <option value="admin">Admin · All usage, teams and devices</option>
         </select></label>
-        <p class="ta-note">The invitation expires in 15 minutes. A new invitation for this name cancels the previous one.</p>
+        <p class="ta-note">The invitation expires in 2 hours. A new invitation for this alias cancels the previous one.</p>
         <p id="hubError" role="alert"></p>
         <div class="ta-actions"><button type="button" id="hubCancel">Cancel</button><button class="ta-primary">Create invitation</button></div>
       </form>
       <div id="hubTicket" hidden>
         <p id="hubInviteRoute"></p>
-        <p class="ta-note">This code works once and expires in 15 minutes. Send it privately. The owner can paste it in Teams → Join a team on their workstation. After enrollment, add the workstation to a team.</p>
+        <p class="ta-note">This code works once and expires in 2 hours. Send it privately. On the invited workstation, open Teams and choose Join WAN with code for Internet access or Join a team for LAN. After enrollment, add the workstation to a team.</p>
         <textarea readonly rows="4" aria-label="Invitation code" spellcheck="false"></textarea>
         <div class="ta-actions"><button id="hubCopy">Copy invitation</button><button class="ta-primary" id="hubDone">Done</button></div>
       </div>

@@ -35,8 +35,8 @@ async function fixture(t) {
       await once(server,'close');
     }
   }
-  async function listen() {
-    server = serve(at('hub'));
+  async function listen(dedicated = false) {
+    server = serve(at('hub'), { dedicated });
     await once(server,'listening');
   }
   t.after(async () => {
@@ -86,7 +86,7 @@ async function team(admin, name, stations, repos) {
   return (await admin.list()).find(t => t.name === name);
 }
 hubTest('hub invitations expire, are single use and cannot revive a revoked identity', async t => {
-  const { admin, enroll, db, at, stop, listen } = await fixture(t);
+  const { admin, enroll, devices, at, stop, listen } = await fixture(t);
   const https = require('node:https');
   const { host, port } = JSON.parse(fs.readFileSync(at('hub/hub.json')));
   const ca = fs.readFileSync(at('hub/cert.pem'));
@@ -97,15 +97,23 @@ hubTest('hub invitations expire, are single use and cannot revive a revoked iden
     }).on('error',reject);
   }).then(status => assert.equal(status,403));
   const invite = async () => (await admin.administer({action:'invite', name:'beta', role:'manager'})).invitation;
+  const issued = Date.now();
+  let now = issued;
+  const clock = t.mock.method(Date, 'now', () => now);
   const expired = await invite();
-  db.exec('UPDATE invitations SET expires=1');
+  const deadline = issued + 2 * 60 * 60 * 1000;
+  assert.equal(devices.pending()[0].expires,deadline);
+  now = deadline;
+  assert.deepEqual(devices.pending(),[]);
   await denied(() => enroll('expired', expired));
   const cancelled = await invite();
   await admin.administer({action:'cancel',name:'beta'});
   await denied(() => enroll('cancelled', cancelled));
   const code = await invite();
+  now += 2 * 60 * 60 * 1000 - 1;
   const b = await enroll('beta', code);
   await denied(() => enroll('reuse', code));
+  clock.mock.restore();
   assert.equal((await b.status()).role, 'manager');
   await assert.rejects(invite, { status:409 });
   await denied(() => b.administer({action:'invite',name:'new',role:'admin'}));
@@ -276,4 +284,38 @@ hubTest('loopback spoke dashboard exposes hub reports and blocks cross-origin ad
   } finally {
     if(child.exitCode === null) { child.kill(); await once(child,'exit'); }
   }
+});
+
+hubTest('a dedicated hub shares its tunnel controls only with a local enrolled admin', {skip:process.platform === 'win32'}, async t => {
+  const { at, devices, admin, enroll, stop, listen } = await fixture(t);
+  const { start } = require('../lib/hub/spoke');
+  const { client, directory } = require('../lib/hub/transport');
+  let home = at('home');
+  t.mock.method(os,'homedir', () => home);
+  // Restart as the dedicated service. The dashboard keeps the same enrollment.
+  await stop();
+  await listen(true);
+  const local = start(at('alpha'));
+  t.after(() => local.close());
+  assert.equal((await local.status()).operator,true);
+  assert.equal((await local.setup({action:'status'})).origin,'http://127.0.0.1:44320');
+  const state = directory(at('alpha'));
+  const config = JSON.parse(state.read('spoke.json'));
+  await assert.rejects(client(state,config)('/operator',{action:'status'}),{status:404});
+  const member = await enroll('local-member');
+  assert.equal((await member.status()).operator,false);
+  await denied(() => member.setup({action:'status'}));
+  devices.change('@operator',{action:'role',name:'alpha',role:'member'});
+  await denied(() => local.setup({action:'status'}));
+  devices.change('@operator',{action:'role',name:'alpha',role:'admin'});
+  assert.equal((await local.status()).operator,true);
+  await stop();
+  await listen(true);
+  assert.equal((await local.setup({action:'status'})).origin,'http://127.0.0.1:44320');
+  assert.equal((await admin.dashboard()).localRoute,'host');
+  home = at('other-home');
+  const remote = start(at('alpha'));
+  t.after(() => remote.close());
+  assert.equal((await remote.status()).operator,false);
+  await denied(() => remote.setup({action:'status'}));
 });

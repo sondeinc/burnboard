@@ -19,8 +19,9 @@ its role. Keep the dashboard on loopback and protect the OS account. Run a
 separate hub and state directory per organization. There is no SSO, per-browser
 login or tenant partition within a hub. Keep the direct listener private.
 For Internet access use the [Cloudflare Tunnel wizard](cloudflare.md).
-It starts a local hub and administrator dashboard together and collects the
-host’s usage. The instructions below run a standalone private hub.
+On Linux and macOS, an admin dashboard connected directly to the dedicated
+hub under the same OS account can open **Teams → Cloudflare Tunnel**.
+Keep the existing hub, enrollment and LAN connections.
 
 ## What is shared
 
@@ -79,13 +80,16 @@ directory, absolute Node and state paths, that TZ and restart on failure.
 In a second terminal on the hub, issue the first invitation. The workstation
 alias can contain lowercase letters, digits and hyphens, with a letter or
 digit first. Use up to 40 characters. The name `team` is reserved.
+The **Invite workstation** form converts uppercase letters to lowercase
+and spaces to hyphens. For example, `Alex WSL - laptop` becomes
+`alex-wsl-laptop`. The alias can differ from the computer's hostname.
 
 ```bash
 node scripts/hub.js invite "$HOME/.local/state/burnboard/hub" studio admin
 ```
 
 Deliver the output privately. It includes the hub address, public certificate
-and a single-use secret valid for 15 minutes. Only accept invitations from a
+and a single-use secret valid for 2 hours. Only accept invitations from a
 verified administrator. The invitation establishes which hub receives your
 workstation’s data. Never include it in a ticket, URL or command argument.
 
