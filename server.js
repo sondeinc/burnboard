@@ -26,11 +26,14 @@ const os = require('os');
 // ---------------------------------------------------------------------------
 const args = process.argv.slice(2);
 if (args[0] === 'service') {
-  require('./lib/wsl-service').main(args.slice(1)).catch(error => {
+  require('./lib/service').main(args.slice(1)).catch(error => {
     console.error(error.message);
     process.exitCode = 1;
   });
   return;
+}
+if (process.platform === 'win32' && args.includes('--windows-service')) {
+  require('./lib/service').watchLauncher();
 }
 function argVal(name, def) {
   const i = args.indexOf(name);

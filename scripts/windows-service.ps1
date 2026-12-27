@@ -1,10 +1,10 @@
-# Invoked by lib/wsl-service.js in Windows PowerShell as the signed-in user.
+# Invoked by lib/service.js in Windows PowerShell as the signed-in user.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try {
     $name = $config.name
     $owner = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-    $marker = "Burnboard WSL login task for $owner"
+    $marker = if ($config.native) { "Burnboard Windows login task for $owner" } else { "Burnboard WSL login task for $owner" }
     $dir = Join-Path $env:LOCALAPPDATA 'Burnboard'
     $file = Join-Path $dir "$name.js"
     $task = Get-ScheduledTask -TaskPath '\' | Where-Object TaskName -eq $name
