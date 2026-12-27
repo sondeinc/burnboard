@@ -86,7 +86,7 @@ async function team(admin, name, stations, repos) {
   return (await admin.list()).find(t => t.name === name);
 }
 hubTest('hub invitations expire, are single use and cannot revive a revoked identity', async t => {
-  const { admin, enroll, db, at, stop, listen } = await fixture(t);
+  const { admin, enroll, devices, at, stop, listen } = await fixture(t);
   const https = require('node:https');
   const { host, port } = JSON.parse(fs.readFileSync(at('hub/hub.json')));
   const ca = fs.readFileSync(at('hub/cert.pem'));
@@ -97,15 +97,23 @@ hubTest('hub invitations expire, are single use and cannot revive a revoked iden
     }).on('error',reject);
   }).then(status => assert.equal(status,403));
   const invite = async () => (await admin.administer({action:'invite', name:'beta', role:'manager'})).invitation;
+  const issued = Date.now();
+  let now = issued;
+  const clock = t.mock.method(Date, 'now', () => now);
   const expired = await invite();
-  db.exec('UPDATE invitations SET expires=1');
+  const deadline = issued + 2 * 60 * 60 * 1000;
+  assert.equal(devices.pending()[0].expires,deadline);
+  now = deadline;
+  assert.deepEqual(devices.pending(),[]);
   await denied(() => enroll('expired', expired));
   const cancelled = await invite();
   await admin.administer({action:'cancel',name:'beta'});
   await denied(() => enroll('cancelled', cancelled));
   const code = await invite();
+  now += 2 * 60 * 60 * 1000 - 1;
   const b = await enroll('beta', code);
   await denied(() => enroll('reuse', code));
+  clock.mock.restore();
   assert.equal((await b.status()).role, 'manager');
   await assert.rejects(invite, { status:409 });
   await denied(() => b.administer({action:'invite',name:'new',role:'admin'}));

@@ -170,7 +170,7 @@ tunnel is offline. If either check fails, Burnboard keeps the previous route.
 On the hub, select **Teams → Invite via WAN**, enter a short alias and
 choose a role. Start with **Member** for read-only reports. Check that the code
 says **Internet** and shows the intended hostname. Send it privately to the
-owner. Each code works once and expires after 15 minutes. Codes made before
+owner. Each code works once and expires after 2 hours. Codes made before
 verification keep their direct address. Reissue them for Internet use.
 
 On each invited workstation, start Burnboard normally.

@@ -86,7 +86,7 @@ node scripts/hub.js invite "$HOME/.local/state/burnboard/hub" studio admin
 ```
 
 Deliver the output privately. It includes the hub address, public certificate
-and a single-use secret valid for 15 minutes. Only accept invitations from a
+and a single-use secret valid for 2 hours. Only accept invitations from a
 verified administrator. The invitation establishes which hub receives your
 workstation’s data. Never include it in a ticket, URL or command argument.
 
