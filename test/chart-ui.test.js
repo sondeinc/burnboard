@@ -46,6 +46,13 @@ test('removed Tokyo Night preference migrates to Burnboard', () => {
   assert.equal(document.documentElement.dataset.theme, 'burnboard');
 });
 
+test('the plot fills its container without stretching the Antigravity icon inside the usage tooltip', () => {
+  const css = fs.readFileSync(path.resolve(__dirname,'../lib/ui/usage.css'),'utf8');
+  assert.ok(css.includes('#usagePlot > svg'));
+  assert.ok(!css.includes('#usagePlot svg'));
+  assert.ok(css.includes('#usageTip .mlogo'));
+});
+
 test('Activity exposes a fixed-time pace lens with an 8-hour default', () => {
   assert.ok(html.includes('id="runChartMode"'));
   assert.ok(html.includes('data-mode="pace" class="on"'));
