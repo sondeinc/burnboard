@@ -88,6 +88,7 @@ test('Cost, Trends, command detail and session detail share one accounting polic
   const agent = family.rows.find(r => r.label === 'Review it');
   assert.equal(agent.tokens, 75);
   const agentDetail = (await get('session/' + agent.id)).summary;
+  assert.equal(agentDetail.tokenSeries[0].model, 'claude-opus-5-6');
   assert.equal(agentDetail.parentId, claudeId);
   assert.equal(agentDetail.isSubagent, true);
   near(agentDetail.cost.total, 300 / 1e6);
@@ -113,6 +114,22 @@ test('Cost, Trends, command detail and session detail share one accounting polic
   near((await get('session/' + claudeId)).summary.cost.total, 360 / 1e6);
   for (const period of ['day', 'hour', 'week', 'month']) {
     const data = await get('trends?period=' + period);
+    assert.equal(data.grand.models, undefined);
+    const bucket = Object.values(data.totals).find(cell => cell.tokens);
+    assert.equal(bucket.models['claude-opus-5-6'].tokens, 152);
+    assert.equal(bucket.models['claude-sonnet-5-6'].tokens, 50);
+    near(Object.values(bucket.models).reduce((sum, m) => sum + m.usd, 0), total);
+    const prompt = data.byPrompt.find(p => p.prompt === 'Check it');
+    const promptModels = Object.values(prompt.per)[0].models;
+    near(promptModels['claude-opus-5-6'].usd, 260 / 1e6);
+    assert.equal(promptModels['gpt-6.3-astra'], undefined);
+    const cmd = Object.values(data.byCommand[0].per)[0];
+    near(cmd.models['claude-opus-5-6'].usd, 240 / 1e6);
+    assert.equal(cmd.models['claude-sonnet-5-6'].tokens, 50);
+    const detail = await get('command?base=Read&period=' + period);
+    const models = Object.values(detail.series.byBucket)[0].models;
+    assert.equal(models['claude-opus-5-6'].calls, 2);
+    assert.equal(models['claude-sonnet-5-6'].delta, 50);
     near(data.grand.usd, total);
     assert.equal(data.grand.tokens, 302);
     near(data.byCommand[0].usd, 340 / 1e6);

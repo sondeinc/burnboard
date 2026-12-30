@@ -352,3 +352,55 @@ test('model legends include only positive activity for the plotted lines, interv
   assert.deepEqual(active(series, [a], m => m.usd), []);
   assert.deepEqual(active(series.slice(0,1), [a,b], m => m.tokens), []);
 });
+
+test('ordinary provider legends follow the active measure and ignore empty intervals', () => {
+  const usage = fs.readFileSync(path.resolve(__dirname, '../lib/ui/usage.js'), 'utf8');
+  const source = usage.slice(usage.indexOf('function activeModels('), usage.indexOf('function plot('));
+  const active = new Function(source + ';return activeModels;')();
+  const group = [{key:'claude'}];
+  const series = [{ values:{} }, { values:{
+    claude:{ models:{ opus:{tokens:22,usd:.01}, unknown:{tokens:5,usd:0} } },
+    codex:{ models:{ astra:{tokens:20,usd:.02} } },
+  } }];
+  assert.deepEqual(active(series,group,m=>m.tokens), ['opus','unknown']);
+  assert.deepEqual(active(series,group,m=>m.usd), ['opus']);
+});
+
+test('bucket stacks preserve totals, share the call denominator and keep gaps empty', () => {
+  const script = inlineScripts()[1];
+  const source = script.slice(script.indexOf('function modelBands('), script.indexOf('function tspark('));
+  const bands = new Function('modelPalette', source + ';return modelBands;')(modelHelpers().modelPalette);
+  const cells = { day:{calls:4, models:{
+    'claude-opus-5-6':{outTokens:30,calls:1}, 'claude-sonnet-5-6':{outTokens:10,calls:3},
+  } } };
+  const avg = bands(['day','gap'],cells,'avgOut',[10,0]);
+  const amounts = (name, color, value) => name + '=' + value + ' ';
+  assert.equal(avg.render(0, amounts), 'claude-opus-5-6=7.5 claude-sonnet-5-6=2.5 ');
+  assert.equal(avg.render(1, amounts), '');
+  assert.ok(bands(['day'],cells,'outTokens',[42]).render(0, amounts).includes('unknown=2 '));
+  assert.equal(bands(['day'],cells,'outTokens',[0]),null);
+  assert.equal(bands(['day'],false,'outTokens',[40]),null);
+});
+
+test('Pace stacks models within an interval and Requests keeps the token type breakdown on hover', () => {
+  const script = inlineScripts()[1];
+  const charts = script.slice(script.indexOf('const TOK_PARTS ='), script.indexOf('function kfmt(v)'));
+  const bands = script.slice(script.indexOf('function modelBands('), script.indexOf('function tspark('));
+  const now = Date.now();
+  const draw = new Function('window','activityChartNow','fmt','kfmt','hhmmss','modelPalette','esc',
+    charts + bands + ';return { paceChart, consumptionChart };')({},now,String,String,String,modelHelpers().modelPalette,String);
+  const series = [
+    {t:new Date(now).toISOString(),model:'claude-opus-5-6',i:30,cr:70,cum:100},
+    {t:new Date(now).toISOString(),model:'claude-sonnet-5-6',i:50,cum:150},
+  ];
+  const { parse } = require('./fake-dom').createDocument();
+  const pace = parse(draw.paceChart(series,140,true,null,8,true));
+  assert.equal(pace.querySelectorAll('.pace-part').length,2);
+  const bars = pace.querySelectorAll('rect');
+  assert.equal(bars.length,2);
+  assert.notEqual(bars[0].getAttribute('fill'),bars[1].getAttribute('fill'));
+  assert.ok(pace.textContent.includes('150 tokens in 5m'));
+  const requests = parse(draw.consumptionChart(series,140,true,null,true));
+  assert.deepEqual(requests.querySelectorAll('rect').map(el=>el.getAttribute('fill')),bars.map(el=>el.getAttribute('fill')));
+  assert.ok(requests.textContent.includes('cache read: 70'));
+});

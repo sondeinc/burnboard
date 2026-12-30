@@ -699,6 +699,13 @@ but no route modifies an agent transcript:
 
 ### Reading the charts
 
+Choose **Stack by model** to see which models contributed to each interval in
+**Usage & cost**, **History**, **Trends**, command charts and live **Pace** charts.
+The colors match across views. Hover over an interval to see the breakdown.
+In **Usage & cost**, this works for local and shared providers as well as comparisons.
+Each line keeps its own total. In **Requests** and session details, each bar represents
+one request, so its color identifies the model and the tooltip still lists token types.
+
 Trends, History and the per-command panels share one interaction, so the same two gestures work
 everywhere.
 

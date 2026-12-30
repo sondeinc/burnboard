@@ -390,6 +390,10 @@
   .bc-col { flex: none; width: var(--bw); height: 100%; display: flex; align-items: flex-end; }
   .bc-bar { width: 100%; min-height: 1px; background: var(--accent); opacity: .8;
     border-radius: 1px 1px 0 0; }
+  .bc-bar.stacked { display:flex; flex-direction:column-reverse; }
+  .bc-models { margin:6px 0 10px; font-size:12px; overflow-wrap:anywhere; }
+  .stack-toggle { font-size:12px; color:var(--dim); cursor:pointer; }
+  .stack-toggle input { accent-color:var(--accent); vertical-align:middle; }
   .bc-plot.pick .bc-col { cursor: pointer; }
   .bc-plot.pick .bc-col:hover { background: color-mix(in srgb, var(--accent) 13%, transparent); }
   .bc-plot.pick .bc-col:hover .bc-bar { opacity: 1; }
@@ -664,6 +668,7 @@
             <option value="2">2h</option><option value="4">4h</option><option value="8" selected>8h</option><option value="12">12h</option><option value="24">24h</option>
           </select>
         </div>
+        <label class="stack-toggle"><input type="checkbox" id="runStack"> Stack by model</label>
         <div>Sort
           <span class="seg" id="runSort">
             <button data-s="started" class="on">Started</button><button data-s="tokens">Tokens</button>
@@ -686,6 +691,7 @@
         <select id="histRepo" class="facet repo-facet" title="repository"></select>
         <select id="histModel" class="facet" title="model or vendor"></select>
         <select id="histEffort" class="facet" title="effort"></select>
+        <label class="stack-toggle"><input type="checkbox" id="histStack"> Stack by model</label>
         <label style="margin-left:12px;font-size:12px;color:var(--dim)">
           <input type="checkbox" id="histSub" checked> subagents</label>
       </span>
@@ -702,6 +708,7 @@
         <select id="trRepo" class="facet repo-facet" title="repository"></select>
         <select id="trModel" class="facet" title="model or vendor"></select>
         <select id="trEffort" class="facet" title="effort"></select>
+        <label class="stack-toggle"><input type="checkbox" id="trStack"> Stack by model</label>
         <label style="margin-left:12px;font-size:12px;color:var(--dim)">
           <input type="checkbox" id="subToggle"> include subagents</label>
       </span>
@@ -1900,9 +1907,10 @@ function smoothSvgPath(points, minY = 0, maxY = 100) {
 }
 
 function activityChart(series, H, clickable, threadId) {
+  const stack = $('#runStack').checked;
   return runChartMode === 'pace'
-    ? paceChart(series, H, clickable, threadId, runChartHours)
-    : consumptionChart(series, H, clickable, threadId);
+    ? paceChart(series, H, clickable, threadId, runChartHours, stack)
+    : consumptionChart(series, H, clickable, threadId, stack);
 }
 
 // Both thread charts share this frame. Labels are HTML around the plot, because
@@ -1928,7 +1936,7 @@ function chartFrame({ key, scale, ticks, plot, overlay, iw, ih, attrs, clickable
 // Fixed-clock consumption lens. Every card uses the same [now - N hours, now]
 // domain, making pace comparable between sessions. The faint columns retain
 // exact bucket amounts; only the line/area is smoothed.
-function paceChart(series, H, clickable, threadId, hours) {
+function paceChart(series, H, clickable, threadId, hours, stack) {
   H = H || 230;
   hours = +hours || 8;
   const iw = 800, ih = H - 30;
@@ -1939,11 +1947,18 @@ function paceChart(series, H, clickable, threadId, hours) {
   const end = activityChartNow, start = end - hours * 3600000;
   const count = Math.ceil((end - start) / bucketMs);
   const raw = Array(count).fill(0);
+  const cells = [];
   for (const p of series || []) {
     const at = Date.parse(p.t);
     if (!Number.isFinite(at) || at < start || at > end) continue;
     const i = Math.min(count - 1, Math.floor((at - start) / bucketMs));
-    raw[i] += partsTotal(p) || p.last || 0;
+    const tokens = partsTotal(p) || p.last || 0;
+    raw[i] += tokens;
+    if (stack && tokens) {
+      const cell = cells[i] ??= { models: Object.create(null) };
+      const model = cell.models[p.model || 'unknown'] ??= { tokens: 0 };
+      model.tokens += tokens;
+    }
   }
   const perHour = raw.map(v => v * 3600000 / bucketMs);
   const trend = smoothValues(perHour, 2);
@@ -1954,16 +1969,33 @@ function paceChart(series, H, clickable, threadId, hours) {
   const line = smoothSvgPath(points, 0, ih);
   const area = `${line} L ${x(count - 1).toFixed(2)} ${ih} L ${x(0).toFixed(2)} ${ih} Z`;
   const bw = Math.max(1, iw / count * 0.72);
-  const bars = perHour.map((v, i) => v ? `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(v).toFixed(1)}"
-    width="${bw.toFixed(1)}" height="${(ih - y(v)).toFixed(1)}" fill="var(--model-line, var(--accent))" opacity="0.18"><title>${fmt(raw[i])} tokens in ${bucketLabel}</title></rect>` : '').join('');
+  const bands = stack && modelBands([...raw.keys()], cells, 'tokens', raw);
+  const details = [];
+  const bars = perHour.map((v, i) => {
+    if (!v) return '';
+    let bottom = ih;
+    const rect = (height, color) => {
+      bottom -= height;
+      return `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${bottom.toFixed(1)}" width="${bw.toFixed(1)}"
+        height="${height.toFixed(1)}" fill="${color}" opacity="${bands ? .8 : .18}"/>`;
+    };
+    const height = ih - y(v);
+    const labels = [];
+    const fill = bands ? bands.render(i, (name, color, amount) => {
+      labels.push(esc(name) + ' — ' + fmt(amount) + ' tokens');
+      return rect(height * amount / raw[i], color);
+    }) : rect(height, 'var(--model-line, var(--accent))');
+    details[i] = labels.join('\n');
+    return `<g><title>${fmt(raw[i])} tokens in ${bucketLabel}${details[i] ? '\n' + details[i] : ''}</title>${fill}</g>`;
+  }).join('');
   const chartAttrs = clickable ? ` data-chart-clickable="1" data-t0="${start}" data-t1="${end}"`
     + (threadId ? ` data-thread="${attr(threadId)}"` : '') : '';
   const total = raw.reduce((a, v) => a + v, 0);
-  const overlay = window.BurnboardWorkstation?.overlay(start, end, iw, ih, raw) || { key: '', svg: '' };
+  const overlay = window.BurnboardWorkstation?.overlay(start, end, iw, ih, raw, details) || { key: '', svg: '' };
   return chartFrame({
     key: `<span class="pace-total"><b>${fmt(total)}</b> tokens in ${rangeLabel}</span>
       <span class="pace-rate" title="Smoothed token rate per hour">Tokens/h</span>
-      <span class="pace-bars" title="Actual token use per interval">${bucketLabel} intervals</span>`,
+      <span class="pace-bars" title="Actual token use per interval">${bucketLabel} intervals</span>${bands ? threadModelKey(bands.colors) : ''}`,
     scale: f => kfmt(top * (1-f)), ticks: f => chartClock(start + f * (end-start)),
     plot: `${bars}
         <path d="${area}" fill="var(--model-line, var(--accent))" opacity="0.1"/>
@@ -1972,7 +2004,11 @@ function paceChart(series, H, clickable, threadId, hours) {
   });
 }
 
-function consumptionChart(series, H, clickable, threadId) {
+function threadModelKey(colors) {
+  return [...colors].map(([name,color]) => `<span class="pace-part" style="--gauge:${color};--strength:.85">${esc(name)}</span>`).join('');
+}
+
+function consumptionChart(series, H, clickable, threadId, stack) {
   H = H || 230;
   if (!series || series.length < 2)
     return '<div class="pace">Not enough data yet…</div>';
@@ -2005,7 +2041,10 @@ function consumptionChart(series, H, clickable, threadId) {
   const parts = TOK_PARTS.filter(q => series.some(p => p[q.k] > 0));
   const barVal = (p) => parts.length ? partsTotal(p) : (p.last || 0);
   const lastMax = Math.max(...series.map(barVal)) || 1;
+  // A request belongs to one model. Keep the token types in its tooltip.
+  const colors = stack && modelColors(new Set(series.filter(barVal).map(p => p.model || 'unknown')));
   const labels = series.map(p => [`${hhmmss(p.t)} — ${fmt(barVal(p))} billed`,
+    ...(colors ? [esc(p.model || 'unknown')] : []),
     ...parts.map(q => `${q.label}: ${fmt(p[q.k] || 0)}`),
     ...(p.reset ? ['Context compacted'] : [])].join('\n'));
   const bars = series.map((p, i) => {
@@ -2017,7 +2056,7 @@ function consumptionChart(series, H, clickable, threadId) {
       y -= h;
       return `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${color}" opacity="${op}"/>`;
     };
-    const segs = parts.length
+    const segs = colors ? rect(bh, colors.get(p.model || 'unknown'), .85) : parts.length
       ? parts.map(q => p[q.k] ? rect(p[q.k] / tot * bh, q.color, q.op) : '').join('')
       : rect(bh, 'var(--model-line, var(--accent))', .45);
     return `<g><title>${labels[i]}</title>${segs}</g>`;
@@ -2036,7 +2075,7 @@ function consumptionChart(series, H, clickable, threadId) {
     key: `<span class="pace-total"><b>${fmt(maxC)}</b> billed tokens</span>
       <span class="pace-rate" title="Running total of billed tokens, on the left scale">Cumulative</span>
       ${parts.length ? '' : '<span class="pace-bars">Tokens per request</span>'}
-      ${parts.map(q => `<span class="pace-part" style="--gauge:${q.color};--strength:${q.op}" title="Bars show each request's tokens relative to the largest request">${
+      ${colors ? threadModelKey(colors) : parts.map(q => `<span class="pace-part" style="--gauge:${q.color};--strength:${q.op}" title="Bars show each request's tokens relative to the largest request">${
         q.label[0].toUpperCase() + q.label.slice(1)}</span>`).join('')}
       ${marks ? '<span class="pace-compacted">Compacted</span>' : ''}
       <span title="Evenly spaced by request, not by clock time">${count} requests shown</span>`,
@@ -2148,7 +2187,7 @@ function histSeed(period, from, to) {
 }
 
 // the sessions, buckets and per-bucket totals for one level of the drill
-function histLevel(L, rows) {
+function histLevel(L, rows, stack) {
   let inRange = rows;
   if (L.from != null) inRange = rows.filter(s => {
     const t = Date.parse(s.startedAt);
@@ -2163,6 +2202,14 @@ function histLevel(L, rows) {
     const k = histKey(L.period, s.startedAt);
     const T = totals[k] || (totals[k] = { tokens: 0, sessions: 0, subagents: 0, commands: 0 });
     T.tokens += s.tokens || 0;
+    if (stack) {
+      T.models ??= Object.create(null);
+      for (const [model, usage] of Object.entries(s.modelUsage || {})) {
+        const name = s.autoReview && model === 'unknown' ? 'codex-auto-review' : model;
+        const cell = T.models[name] ??= { tokens: 0 };
+        cell.tokens += usage.tokens || 0;
+      }
+    }
     T.commands += s.toolCalls || 0;
     if (s.isSubagent) T.subagents++; else T.sessions++;
   }
@@ -2224,7 +2271,8 @@ function renderHistory() {
   const base = histFiltered();
 
   // one chart per drill level; the levels above stay clickable, collapsed
-  const levels = histTrail.map(L => histLevel(L, base));
+  const stack = $('#histStack').checked;
+  const levels = histTrail.map(L => histLevel(L, base, stack));
   const charts = histTrail.map((L, i) => {
     const lv = levels[i];
     if (!lv.keys.length) return '';
@@ -2234,6 +2282,7 @@ function renderHistory() {
     const radius = values.length < 5 ? 1 : values.length < 16 ? 2 : 3;
     return tbarChart(lv.keys, (_, j) => values[j], head,
       { pick: `hist:${i}`, sel: L.sel, period: L.period, drilled: i < histTrail.length - 1,
+        modelCells: stack && lv.totals, metric: 'tokens',
         line: smoothValues(values, radius), lineLabel: 'smoothed trend',
         lineSharedScale: true, lineSmooth: true });
   }).join('');
@@ -2317,6 +2366,7 @@ $('#histSeg').addEventListener('click', (e) => {
   histResetTrail(); renderHistory();
 });
 $('#histSub').addEventListener('change', (e) => { histSub = e.target.checked; histResetTrail(); renderHistory(); });
+$('#histStack').addEventListener('change', renderHistory);
 $('#histModel').addEventListener('change', (e) => { histModel = e.target.value; histResetTrail(); renderHistory(); });
 $('#histEffort').addEventListener('change', (e) => { histEffort = e.target.value; histResetTrail(); renderHistory(); });
 
@@ -2336,6 +2386,9 @@ $('#runChartMode').addEventListener('click', (e) => {
 });
 $('#runChartHours').addEventListener('change', (e) => {
   runChartHours = +e.target.value || 8;
+  if (lastSnap) render(lastSnap);
+});
+$('#runStack').addEventListener('change', () => {
   if (lastSnap) render(lastSnap);
 });
 $('#wsOverlay').addEventListener('change', () => {
@@ -2358,7 +2411,7 @@ function threadName(s) {
 
 // the last payload the overlay drew, so flipping the tokens/cost lens re-renders
 // from what we already have instead of re-reading a 20MB transcript
-let lastDetail = null;
+let lastDetail = null, detailStack = false;
 async function openDetail(id) {
   $('#overlay').classList.add('on');
   $('#detailBody').innerHTML = '<div class="empty">Loading…</div>';
@@ -2398,11 +2451,19 @@ function renderDetail(r) {
       ${s.reported ? `<span>Claude estimate <b>${costUSD(s.reported.total)}</b>${s.reported.partial ? ' · partial' : ''}</span>` : ''}
       <span>Estimated instructions <b>${s.cost && s.billing ? instructionCost(s.billing) : '–'}</b></span>
       <span>Cache writes <b>${fmt(s.source === 'antigravity' ? null : s.tokenClasses.cc)}</b></span></div>
-    <div class="chartwrap">${consumptionChart(s.tokenSeries, null, true)}</div>
+    <div class="chartwrap">
+      ${s.tokenSeries?.length > 1 ? `<label class="stack-toggle"><input type="checkbox" id="detailStack" ${detailStack ? 'checked' : ''}> Stack by model</label>` : ''}
+      <div id="detailChart">${consumptionChart(s.tokenSeries, null, true, null, detailStack)}</div>
+    </div>
     ${stats.length ? `<p class="subh">Consumption by base command ${unitTabs()}</p>
       ${baseCmdTable(stats, s, true)}` : ''}
     <h2 style="border:0">Timeline (${r.events.length}) — latest first</h2>
     ${r.events.slice().reverse().map(evRow).join('')}`;
+  const toggle = $('#detailStack');
+  if (toggle) toggle.onchange = () => {
+    detailStack = toggle.checked;
+    $('#detailChart').innerHTML = consumptionChart(s.tokenSeries, null, true, null, detailStack);
+  };
 }
 function evRow(e) {
   const t = hhmmss(e.ts);
@@ -2635,13 +2696,66 @@ async function trendPick(level, bucket) {
 }
 chartPickers.set('trend', (id, b) => trendPick(+id.split(':')[1], b));
 
-function tspark(per, buckets, keyOrFn) {
+// Keep the original bar height and scale. Some older rollups and capped
+// command samples lack attribution for part of the measured activity.
+function modelBands(buckets, cells, metric, totals, calls) {
+  if (!cells) return null;
+  const names = new Set();
+  const bands = buckets.map((b, i) => {
+    const cell = cells[b], total = totals[i];
+    if (!total) return null;
+    const parts = new Map();
+    let sum = 0;
+    for (const [name, values] of Object.entries(cell?.models || {})) {
+      // Contributions to the overall average use the same denominator.
+      const value = metric === 'avgOut' ? values.outTokens / (calls?.[b] ?? cell.calls) : values[metric];
+      if (!(value > 0)) continue;
+      parts.set(name, value);
+      sum += value;
+    }
+    // Never scale an inconsistent breakdown to fit a different total.
+    if (sum > total * (1 + 1e-9)) {
+      parts.clear();
+      sum = 0;
+    }
+    if (sum < total * (1 - 1e-9)) parts.set('unknown', (parts.get('unknown') || 0) + total - sum);
+    for (const name of parts.keys()) names.add(name);
+    return parts;
+  });
+  if (!names.size || (names.size === 1 && names.has('unknown'))) return null;
+  const colors = modelColors(names);
+  function render(i, segment) {
+    const parts = bands[i];
+    if (!parts) return '';
+    let result = '';
+    for (const [name, color] of colors) {
+      if (parts.has(name)) result += segment(name, color, parts.get(name));
+    }
+    return result;
+  }
+  return { colors, render };
+}
+
+function modelColors(names) {
+  return new Map(modelPalette([...names].sort()).flatMap(f => [...f.shades]));
+}
+
+function tspark(per, buckets, keyOrFn, stackMetric) {
   const f = typeof keyOrFn === 'function' ? keyOrFn : (o => (o && o[keyOrFn]) || 0);
   const vals = buckets.map(b => f(per[b], b) || 0);
   const max = Math.max(...vals) || 1;
   const W = 120, H = 24, n = vals.length, bw = W / n;
-  const bars = vals.map((v, i) =>
-    `<rect x="${(i * bw).toFixed(1)}" y="${(H - (v / max) * H).toFixed(1)}" width="${Math.max(1, bw - 1).toFixed(1)}" height="${((v / max) * H).toFixed(1)}"/>`).join('');
+  const stack = stackMetric && modelBands(buckets, per, stackMetric, vals);
+  const bars = vals.map((v, i) => {
+    if (!v) return '';
+    let y = H;
+    const rect = (value, color) => {
+      const h = value / max * H;
+      y -= h;
+      return `<rect x="${(i * bw).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, bw - 1).toFixed(1)}" height="${h.toFixed(1)}"${color ? ` style="fill:${color}"` : ''}/>`;
+    };
+    return stack ? stack.render(i, (_,color,value) => rect(value,color)) : rect(v);
+  }).join('');
   return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${bars}</svg>`;
 }
 
@@ -2703,6 +2817,9 @@ const tickLbl = (b) => b.includes(':') ? b.slice(11)        // 2026-08-31T16:05 
 function tbarChart(buckets, valueFn, label, opts = {}) {
   if (!buckets.length) return '<div class="bchart"><div class="bc-title">no data</div></div>';
   const vals = buckets.map(valueFn);
+  const stack = modelBands(buckets, opts.modelCells, opts.metric, vals, opts.calls);
+  const colors = stack ? [...stack.colors] : [];
+  const legend = colors.map(([name,color]) => `<span><i style="background:${color}"></i>${esc(name)}</span>`).join('');
   const max = Math.max(...vals) || 1;
   const n = buckets.length;
   // The plot is as wide as the series needs, not as wide as the panel — but a
@@ -2746,12 +2863,21 @@ function tbarChart(buckets, valueFn, label, opts = {}) {
   const hint = opts.pick ? ` · <span class="bc-l2">click a bar to ${FINER[opts.period] ? 'drill in' : 'filter'}</span>` : '';
   return `<div class="bchart${opts.drilled ? ' drilled' : ''}">
     ${label ? `<div class="bc-title">${esc(label)}${opts.lineLabel ? ` · <span class="bc-l2">${esc(opts.lineLabel)} (line)</span>` : ''}${hint}${scrolls ? ' · scroll →' : ''}</div>` : ''}
+    ${legend ? `<div class="u-key bc-models">${legend}</div>` : ''}
     <div class="bc-body">
       <div class="bc-yax">${(opts.drilled ? [1, 0] : [1, 0.5, 0]).map(f => `<span>${opts.money ? costUSD(max * f) : kfmt(max * f)}</span>`).join('')}</div>
       <div class="bc-scroll"><div class="bc-inner" style="width:${wantW}px;--bw:${BAR}px">
         <div class="bc-plot${pickAttrs}>
-          ${vals.map((v, i) => `<div class="bc-col${i === selIdx ? ' sel' : ''}" data-b="${attr(buckets[i])}" title="${attr(hoverLbl(buckets[i]))} — ${opts.money ? costUSD(v) : fmt(v)}"
-            ><div class="bc-bar" style="height:${(v / max * 100).toFixed(1)}%"></div></div>`).join('')}
+          ${vals.map((v, i) => {
+            const format = opts.money ? costUSD : fmt;
+            const title = [hoverLbl(buckets[i]) + ' — ' + format(v)];
+            const fill = stack ? stack.render(i, (name,color,value) => {
+              title.push(name + ' — ' + format(value) + ' (' + (value / v * 100).toFixed(1) + '%)');
+              return `<i style="flex:${value / v * 100};background:${color}"></i>`;
+            }) : '';
+            return `<div class="bc-col${i === selIdx ? ' sel' : ''}" data-b="${attr(buckets[i])}" title="${attr(title.join('\n'))}"
+              ><div class="bc-bar${fill ? ' stacked' : ''}" style="height:${(v / max * 100).toFixed(1)}%">${fill}</div></div>`;
+          }).join('')}
           ${lineSvg}
         </div>
         <div class="bc-xax">${buckets.map((b, i) =>
@@ -2811,7 +2937,8 @@ function trendCharts() {
       ? (b) => (row && row.per[b] && row.per[b][metric]) || 0
       : (b) => (L.data.totals[b] && L.data.totals[b][metric]) || 0;
     return tbarChart(L.data.buckets, val, label,
-      { money, pick: `trend:${i}`, sel: L.sel, period: L.period, drilled: i < trendTrail.length - 1 });
+      { money, metric, modelCells: $('#trStack').checked && (trendEntity ? row?.per : L.data.totals),
+        pick: `trend:${i}`, sel: L.sel, period: L.period, drilled: i < trendTrail.length - 1 });
   }).join('');
 }
 
@@ -2912,6 +3039,7 @@ function bucketCut(rows, sel) {
 function renderTrendTables() {
   const money = unit === 'usd';
   const value = r => money ? ((r.requests ?? r.count) > r.unpriced ? costUSD(r.total) : '–') + (r.unpriced ? '*' : '') : fmt(r.total);
+  const metric = money ? 'usd' : 'tokens', stack = $('#trStack').checked;
   const src = trendSource();
   const d = src.L.data, B = d.buckets, sel = src.sel;
   const cf = (($('#cmdFilter') || {}).value || '').toLowerCase();
@@ -2932,7 +3060,7 @@ function renderTrendTables() {
         <td class="base" title="${attr(r.base)}">${esc(r.base)}
           <span class="cmdlink" data-cmd="${attr(r.base)}" title="open command trends" style="margin-left:6px;border:0">⤢</span></td>
         <td class="num">${value(r)}</td><td class="num">${fmt(r.count)}</td>
-        <td>${tspark(r.per, B, money ? 'usd' : 'tokens')}</td></tr>`;
+        <td>${tspark(r.per, B, metric, stack && metric)}</td></tr>`;
     }).join('')}
   </tbody></table>`;
 
@@ -2946,7 +3074,7 @@ function renderTrendTables() {
         <td style="max-width:340px" title="${attr(r.prompt)}">${esc(short(r.prompt, 70))}
           ${r.project ? `<span class="badge">${esc(r.project)}</span>` : ''}</td>
         <td class="num">${value(r)}</td><td class="num">${fmt(r.count)}</td>
-        <td>${tspark(r.per, B, money ? 'usd' : 'tokens')}</td></tr>`;
+        <td>${tspark(r.per, B, metric, stack && metric)}</td></tr>`;
     }).join('')}
   </tbody></table>`;
 }
@@ -3006,6 +3134,7 @@ $('#periodSeg').addEventListener('click', (e) => {
   loadTrends();
 });
 $('#subToggle').addEventListener('change', (e) => { trendSub = e.target.checked; loadTrends(); });
+$('#trStack').addEventListener('change', renderTrends);
 $('#trModel').addEventListener('change', (e) => { trModel = e.target.value; loadTrends(); });
 $('#trEffort').addEventListener('change', (e) => { trEffort = e.target.value; loadTrends(); });
 
@@ -3159,6 +3288,7 @@ function ctPanel(base) {
     ${seg('metric', s.metric, CT_METRICS)}
     ${facSel('model', s.model, fac, 'all models')}
     ${facSel('effort', s.effort, fac.efforts, 'all efforts')}
+    <label class="stack-toggle"><input type="checkbox" data-ct-stack ${s.stack ? 'checked' : ''}> Stack by model</label>
     <label style="font-size:11px;color:var(--dim)"><input type="checkbox" data-ct-sub ${s.sub ? 'checked' : ''}> subagents</label>
   </div>`;
 
@@ -3195,7 +3325,9 @@ function ctPanel(base) {
     const head = (i === 0 ? '' : `${bucketTitle(s.trail[i - 1].period, s.trail[i - 1].sel)} — `)
       + `${subject}, per ${perLbl(L.period)}`;
     return tbarChart(lb, b => lPer[b], head,
-      { pick: `ct:${i}:${base}`, sel: L.sel, period: L.period, drilled: i < s.trail.length - 1,
+      { modelCells: s.stack && (s.entity ? eRow?.per : L.data.series.byBucket),
+        metric: s.entity ? rowMetric : s.metric, calls: s.entity ? null : L.data.series.calls,
+        pick: `ct:${i}:${base}`, sel: L.sel, period: L.period, drilled: i < s.trail.length - 1,
         ...(lLine ? { line: lLine, lineLabel: 'calls' } : {}) });
   }).join('');
 
@@ -3236,7 +3368,7 @@ function ctPanel(base) {
       <td class="cmd" title="${attr(r.cmd)}">${esc(short(realCmd(r.cmd), 120))}</td>
       <td class="num">${fmt(r.count)}</td>
       <td class="num">${fmt(r.out)}</td>
-      <td class="trend-cell">${tspark(r.per, B, rpf)}</td></tr>`;
+      <td class="trend-cell">${tspark(r.per, B, rpf, s.stack && rowMetric)}</td></tr>`;
   }).join('');
 
   // Prefer invocations that say more than the base name already does — a bare
@@ -3362,6 +3494,13 @@ document.addEventListener('change', (e) => {
   if (!ctrls) return;
   const base = ctrls.dataset.ctBase;
   const s = ctGet(base);
+  if (e.target.matches('[data-ct-stack]')) {
+    const host = ctrls.closest('[data-ct-host]');
+    s.stack = e.target.checked;
+    ctRerender(base);
+    host.querySelector('[data-ct-stack]').focus({ preventScroll:true });
+    return;
+  }
   if (e.target.matches('[data-ct-model]')) s.model = e.target.value;
   else if (e.target.matches('[data-ct-effort]')) s.effort = e.target.value;
   else if (e.target.matches('[data-ct-sub]')) s.sub = e.target.checked;
