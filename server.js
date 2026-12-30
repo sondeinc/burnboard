@@ -82,7 +82,7 @@ const createAntigravitySource = require('./lib/sources/antigravity');
 const { within } = require('./lib/sources/folders');
 const { tallyStats } = require('./lib/cmdtally');
 const { rateFor } = require('./lib/pricing');
-const { finish, metrics, measure } = require('./lib/accounting');
+const { finish, metrics, measure, requestPrice } = require('./lib/accounting');
 const { costReport, trendCost, trendAmount } = require('./lib/cost-report');
 const { usageReport } = require('./lib/usage-report');
 const { matchesModelFilter, modelGroups, vendorForRecord, vendorFromFilter } = require('./lib/model-facets');
@@ -689,6 +689,15 @@ function hourWindowBuckets() {
 const seedBuckets = (period, from, to) => new Set(
   period === 'hour' ? hourWindowBuckets() : seedRange(period, from, to));
 
+// Model names come from transcripts. Keep them out of the prototype chain.
+function addChartModel(cell, name, amounts) {
+  const models = cell.models ??= Object.create(null);
+  const target = models[name || 'unknown'] ??= {};
+  for (const [key, value] of Object.entries(amounts)) {
+    if (value) target[key] = (target[key] || 0) + value;
+  }
+}
+
 // Sub-day charts use the actual request time for context, even when the
 // session started earlier. Command shares keep their own invocation times.
 function* trendSlices(records, period, from, to, timed) {
@@ -701,14 +710,23 @@ function* trendSlices(records, period, from, to, timed) {
     const slots = new Map();
     function slot(at) {
       const key = bucketKey(period, at);
-      if (!slots.has(key)) slots.set(key, { billing: metrics(), cmds: [],
+      if (!slots.has(key)) slots.set(key, { billing: metrics(), cmds: [], modelUsage: Object.create(null),
         totals: { billed: 0, input: 0, cached: 0, output: 0, reasoning: 0 } });
       return slots.get(key);
     }
+    function modelSlice(data, model) {
+      return data.modelUsage[model || 'unknown'] ??= { cmds: [], billing: { requests: 0, tokens: 0, cost: { total: 0 } } };
+    }
     for (const point of r.requestUsage || []) {
       if (!(point.at >= from && point.at < to)) continue;
-      const { billing, totals } = slot(point.at);
-      measure(billing, point);
+      const data = slot(point.at);
+      const { billing, totals } = data;
+      const rate = rateFor(point.model), price = requestPrice(point, rate);
+      measure(billing, point, rate, price);
+      const model = modelSlice(data, point.model).billing;
+      model.requests++;
+      model.tokens += point.tokens;
+      model.cost.total += price?.total || 0;
       totals.billed += point.tokens;
       totals.input += point.cls.i + point.cls.cc;
       totals.cached += point.cls.cr;
@@ -716,7 +734,10 @@ function* trendSlices(records, period, from, to, timed) {
       totals.reasoning += point.reasoning;
     }
     for (const [, c] of rangeCommands([r], null, from, to)) {
-      slot(c.t).cmds.push({ base: c.b, tokens: c.k, count: 1, cost: { total: c.usd }, unpriced: c.usd == null ? 1 : 0 });
+      const data = slot(c.t);
+      const cmd = { base: c.b, tokens: c.k, count: 1, cost: { total: c.usd }, unpriced: c.usd == null ? 1 : 0 };
+      data.cmds.push(cmd);
+      modelSlice(data, c.m).cmds.push(cmd);
     }
     for (const [key, data] of slots) yield [r, key, data];
   }
@@ -749,6 +770,7 @@ function trends(period, includeSub, model, effort, source, from, to, repo) {
       pc.tokens += c.tokens; pc.count += c.count;
       trendAmount(c.cost.total, c.unpriced, g, pc);
     }
+    let promptCell;
     if (r.prompt && slice.billing.requests) {
       const key = r.prompt.toLowerCase();
       const g = promptMap.get(key) || (promptMap.set(key, { prompt: r.prompt, project: r.project, ids: new Set(), total: 0, count: 0, per: {} }).get(key));
@@ -757,14 +779,27 @@ function trends(period, includeSub, model, effort, source, from, to, repo) {
       const pc = g.per[b] || (g.per[b] = { tokens: 0, count: 0 });
       pc.tokens += billed; pc.count += 1;
       trendCost(g, slice.billing); trendCost(pc, slice.billing);
+      promptCell = pc;
       for (const cell of [g, pc]) {
         cell.cached = (cell.cached || 0) + slice.totals.cached;
         cell.output = (cell.output || 0) + slice.totals.output;
       }
     }
+    for (const [model, usage] of Object.entries(slice.modelUsage || {})) {
+      const name = r.autoReview && model === 'unknown' ? 'codex-auto-review' : model;
+      if (usage.billing?.requests) {
+        const amounts = { tokens: usage.billing.tokens, usd: usage.billing.cost.total };
+        addChartModel(T, name, amounts);
+        if (promptCell) addChartModel(promptCell, name, amounts);
+      }
+      for (const cmd of usage.cmds || []) {
+        const cell = cmdMap.get(cmd.base)?.per[b];
+        if (cell) addChartModel(cell, name, { tokens: cmd.tokens, usd: cmd.cost?.total });
+      }
+    }
   }
   const grand = Object.values(totals).reduce((a, t) => {
-    for (const k of Object.keys(t)) a[k] = (a[k] || 0) + t[k];
+    for (const k of Object.keys(t)) if (k !== 'models') a[k] = (a[k] || 0) + t[k];
     return a;
   }, {});
   grand.sessions = sessions.size;
@@ -992,7 +1027,7 @@ function economy(sinceMs, includeSub, model, effort, source, repo) {
 // it ran in, not in its session's start slot
 function cmdTimeCommandTrend(base, recs, period, from, to) {
   const buckets = seedBuckets(period, from, to);
-  const series = { outTokens: {}, calls: {}, truncated: {}, delta: {} };
+  const series = { outTokens: {}, calls: {}, truncated: {}, delta: {}, byBucket: {} };
   const bump = (k, b, v) => { series[k][b] = (series[k][b] || 0) + v; };
   const sampMap = new Map();
   const pollMap = new Map();
@@ -1003,12 +1038,14 @@ function cmdTimeCommandTrend(base, recs, period, from, to) {
     e.count++; e.out += c.o; e.trunc += c.tr;
     const pb = e.per[b] || (e.per[b] = { outTokens: 0, calls: 0, truncated: 0 });
     pb.outTokens += c.o; pb.calls++; pb.truncated += c.tr;
+    addChartModel(pb, c.m, { outTokens: c.o, calls: 1, truncated: c.tr });
   };
   for (const [r, c] of rangeCommands(recs, base, from, to)) {
     const b = bucketKey(period, c.t);
     buckets.add(b);
     sessionIds.add(r.id);
     bump('outTokens', b, c.o); bump('calls', b, 1); bump('truncated', b, c.tr); bump('delta', b, c.k);
+    addChartModel(series.byBucket[b] ??= {}, c.m, { outTokens: c.o, calls: 1, truncated: c.tr, delta: c.k });
     totals.outTokens += c.o; totals.calls++; totals.truncated += c.tr; totals.delta += c.k;
     tally(sampMap, c.c || base, c, b);
     // polls are interesting for *what* they were waiting on, not the poll call
@@ -1039,7 +1076,7 @@ function commandTrend(base, period, includeSub, model, effort, source, from, to,
     return t >= from && t < to;
   });
   const buckets = seedBuckets(period, from, to);
-  const series = { outTokens: {}, calls: {}, truncated: {}, delta: {}, cost: {} };
+  const series = { outTokens: {}, calls: {}, truncated: {}, delta: {}, cost: {}, byBucket: {} };
   const bump = (k, b, v) => { series[k][b] = (series[k][b] || 0) + v; };
   const sampMap = new Map();
   const pollMap = new Map();
@@ -1076,11 +1113,25 @@ function commandTrend(base, period, includeSub, model, effort, source, from, to,
       }
     }
 
+    const models = Object.entries(r.modelUsage || {});
+    for (const [name, usage] of models) {
+      const output = usage.outByBase?.[base];
+      const cmd = usage.cmds?.find(c => c.base === base);
+      if (!output && !cmd) continue;
+      addChartModel(series.byBucket[b] ??= {}, name, {
+        outTokens: output?.tokens, calls: cmd?.count ?? output?.calls,
+        truncated: output?.truncated, delta: cmd?.tokens,
+      });
+    }
     for (const s of (r.samples && r.samples[base]) || []) {
       const e = sampMap.get(s.cmd) || (sampMap.set(s.cmd, { cmd: s.cmd, count: 0, out: 0, trunc: 0, per: {} }).get(s.cmd));
       e.count += s.count; e.out += s.out; e.trunc += s.trunc;
       const pb = e.per[b] || (e.per[b] = { outTokens: 0, calls: 0, truncated: 0 });
       pb.outTokens += s.out; pb.calls += s.count; pb.truncated += s.trunc;
+      for (const [name, usage] of models) {
+        const sample = usage.samples?.[base]?.find(row => row.cmd === s.cmd);
+        if (sample) addChartModel(pb, name, { outTokens: sample.out, calls: sample.count, truncated: sample.trunc });
+      }
     }
     if (isPoll) {
       for (const pt of r.pollTargets || []) {

@@ -95,3 +95,23 @@ test('comparison model bands reconcile with every line, including overlapping me
     assert.equal(mixed.values.claude.models, undefined);
   }
 });
+
+test('ordinary usage carries models on each provider regardless of table grouping or interval', () => {
+  const records = [session([at(1), at(1, 'unknown'), at(25)]),
+    { ...session([at(1, 'unknown')], 'codex'), autoReview:true }];
+  for (const [group, range] of [['model','24h'], ['repo','7d']]) {
+    const d = report(records, group, range);
+    assert.equal(d.comparisons, undefined);
+    const slot = d.series.at(-1);
+    assert.equal(slot.lines, undefined);
+    assert.equal(slot.values.claude.models['claude-opus-5-6'].tokens, 100);
+    assert.equal(slot.values.claude.models.unknown.unpriced, 1);
+    assert.equal(slot.values.codex.models['codex-auto-review'].tokens, 100);
+    for (const { values } of d.series) {
+      for (const { models, ...totals } of Object.values(values)) {
+        for (const [key, total] of Object.entries(totals))
+          assert.equal(Object.values(models).reduce((sum,m) => sum + m[key], 0), total);
+      }
+    }
+  }
+});
