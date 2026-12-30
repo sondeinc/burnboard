@@ -18,6 +18,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { stableNodePath } = require('../lib/stable-node');
 
 const MARKER = 'spin-hook.js';
 
@@ -30,7 +31,7 @@ function parseArgs(argv) {
     claudeSettings: opt('--claude-settings', path.join(home, '.claude', 'settings.json')),
     codexHooks: opt('--codex-hooks', path.join(home, '.codex', 'hooks.json')),
     hook: path.resolve(opt('--hook', path.join(__dirname, '..', 'bin', 'spin-hook.js'))),
-    node: opt('--node', process.execPath),
+    node: opt('--node', stableNodePath()),
     claudeTimeout: Number(opt('--claude-timeout', 5)),
     codexTimeout: Number(opt('--codex-timeout', 5)),
   };
