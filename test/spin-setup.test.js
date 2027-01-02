@@ -17,7 +17,7 @@ const NOW = Date.parse('2026-05-04T12:00:00Z');
 // Claude Code and Codex configs, Codex's config.toml, and the spin state dir.
 // Nothing outside the temp dir is read or written.
 function machine(t, { claude = true, codex = true, approve = 'current', spin = {}, checkout, node, backfill = true, ran = true, errors = [] } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'burnboard-spin-setup-'));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'burnboard-spin-setup-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const here = checkout || path.join(dir, 'burnboard');
   fs.mkdirSync(path.join(here, 'bin'), { recursive: true });
@@ -127,6 +127,32 @@ test('Node path missing alone is enough to need a reinstall', t => {
   assert.equal(item(status, 'claude-hook').status, 'missing');
   assert.match(item(status, 'codex-hook').text, /Node binary .* no longer exists/);
   assert.deepEqual(steps(status), ['reinstall', 'approve', 'restart']);
+});
+
+test('a Node at a versioned Homebrew path needs a reinstall before an upgrade deletes it', { skip: process.platform === 'win32' }, t => {
+  const brew = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'burnboard-spin-brew-')));
+  t.after(() => fs.rmSync(brew, { recursive: true, force: true }));
+  const cellar = path.join(brew, 'Cellar', 'node@24', '24.22.3', 'bin', 'node');
+  fs.mkdirSync(path.dirname(cellar), { recursive: true }); fs.writeFileSync(cellar, '');
+  fs.mkdirSync(path.join(brew, 'opt')); fs.symlinkSync(path.join('..', 'Cellar', 'node@24', '24.22.3'), path.join(brew, 'opt', 'node@24'));
+  const m = machine(t, { node: cellar });
+  const status = m.check();
+  const claude = item(status, 'claude-hook');
+  assert.equal(claude.status, 'missing');
+  assert.equal(claude.nodeExists, true);
+  assert.match(claude.text, /versioned Homebrew path/);
+  assert.ok(claude.text.includes(path.join('opt', 'node@24', 'bin', 'node')), claude.text);
+  assert.deepEqual(status.repair, [{ tool: 'claude', action: 'reinstall' }, { tool: 'codex', action: 'reinstall' }]);
+  const opt = path.join(brew, 'opt', 'node@24');
+  fs.renameSync(opt, opt + '.old');
+  assert.deepEqual(setup.repair(status, () => {}), []);
+  for (const file of [m.claudeSettings, m.codexHooks]) assert.equal(setup.findHook(file).node, cellar);
+  fs.renameSync(opt + '.old', opt);
+  assert.deepEqual(setup.repair(status, () => {}), ['claude', 'codex']);
+  for (const file of [m.claudeSettings, m.codexHooks]) {
+    assert.equal(setup.findHook(file).node, path.join(brew, 'opt', 'node@24', 'bin', 'node'));
+  }
+  assert.deepEqual(m.check().repair, []);
 });
 
 test('Codex approval: not approved, approved, and changed since approval', t => {
@@ -286,11 +312,13 @@ test('single-agent startup offer uses yes or No for that agent', async t => {
 });
 
 test('--spin-check-only prints the status and exits 0 when nothing is missing, 1 otherwise', t => {
-  const good = machine(t, { checkout: ROOT, node: process.execPath });
+  // The Node a fresh install writes: on Homebrew, the opt path, not the versioned Cellar one.
+  const installedNode = require('../lib/stable-node').stableNodePath(process.execPath);
+  const good = machine(t, { checkout: ROOT, node: installedNode });
   const ok = spawnSync(process.execPath, [path.join(ROOT, 'server.js'), '--spin-check-only'], { env: good.env, encoding: 'utf8', timeout: 20000 });
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.match(ok.stdout, /^Spin watch: ready/);
-  const bad = machine(t, { checkout: ROOT, node: process.execPath, approve: 'none' });
+  const bad = machine(t, { checkout: ROOT, node: installedNode, approve: 'none' });
   const missing = spawnSync(process.execPath, [path.join(ROOT, 'server.js'), '--spin-check-only'], { env: bad.env, encoding: 'utf8', timeout: 20000 });
   assert.equal(missing.status, 1, missing.stdout + missing.stderr);
   assert.match(missing.stdout, /✗ Codex approval: not approved yet/);
