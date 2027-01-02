@@ -17,7 +17,7 @@ const NOW = Date.parse('2026-05-04T12:00:00Z');
 // Claude Code and Codex configs, Codex's config.toml, and the spin state dir.
 // Nothing outside the temp dir is read or written.
 function machine(t, { claude = true, codex = true, approve = 'current', spin = {}, checkout, node, backfill = true, ran = true, errors = [] } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'burnboard-spin-setup-'));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'burnboard-spin-setup-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const here = checkout || path.join(dir, 'burnboard');
   fs.mkdirSync(path.join(here, 'bin'), { recursive: true });
@@ -135,13 +135,24 @@ test('a Node at a versioned Homebrew path needs a reinstall before an upgrade de
   const cellar = path.join(brew, 'Cellar', 'node@24', '24.22.3', 'bin', 'node');
   fs.mkdirSync(path.dirname(cellar), { recursive: true }); fs.writeFileSync(cellar, '');
   fs.mkdirSync(path.join(brew, 'opt')); fs.symlinkSync(path.join('..', 'Cellar', 'node@24', '24.22.3'), path.join(brew, 'opt', 'node@24'));
-  const status = machine(t, { node: cellar }).check();
+  const m = machine(t, { node: cellar });
+  const status = m.check();
   const claude = item(status, 'claude-hook');
   assert.equal(claude.status, 'missing');
   assert.equal(claude.nodeExists, true);
   assert.match(claude.text, /versioned Homebrew path/);
   assert.ok(claude.text.includes(path.join('opt', 'node@24', 'bin', 'node')), claude.text);
   assert.deepEqual(status.repair, [{ tool: 'claude', action: 'reinstall' }, { tool: 'codex', action: 'reinstall' }]);
+  const opt = path.join(brew, 'opt', 'node@24');
+  fs.renameSync(opt, opt + '.old');
+  assert.deepEqual(setup.repair(status, () => {}), []);
+  for (const file of [m.claudeSettings, m.codexHooks]) assert.equal(setup.findHook(file).node, cellar);
+  fs.renameSync(opt + '.old', opt);
+  assert.deepEqual(setup.repair(status, () => {}), ['claude', 'codex']);
+  for (const file of [m.claudeSettings, m.codexHooks]) {
+    assert.equal(setup.findHook(file).node, path.join(brew, 'opt', 'node@24', 'bin', 'node'));
+  }
+  assert.deepEqual(m.check().repair, []);
 });
 
 test('Codex approval: not approved, approved, and changed since approval', t => {

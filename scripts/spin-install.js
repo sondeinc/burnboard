@@ -8,8 +8,8 @@
 //
 // Options: --claude-settings <file> (default ~/.claude/settings.json),
 // --codex-hooks <file> (default ~/.codex/hooks.json), --hook <spin-hook.js>,
-// --node <node binary> (default: this Node, as the Homebrew opt path when it
-// runs from a versioned Cellar path), --only claude|codex,
+// --node <node binary> (default: this Node via a matching Homebrew opt
+// or ~/.local/bin/node link when available), --only claude|codex,
 // --claude-timeout <seconds>.
 //
 // What it changes: one PostToolUse entry per tool that runs the hook. Existing
